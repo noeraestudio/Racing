@@ -47,6 +47,7 @@
       <span>GIRO</span>
       <div class="gyro-track"><div id="hud-gyro-dot"></div></div>
     </div>
+    <div id="hud-turn-arrow" class="hidden">↰ BELOK KIRI</div>
     <div id="hud-wrong-way" class="hidden">⚠ SALAH ARAH!</div>
     <div class="hud-speedo">
       <div id="hud-speed">0</div>
@@ -69,7 +70,7 @@
     </div>
 
     <button id="btn-ctrl-reset" class="ctrl-anchor ctrl-reset t-btn t-reset" data-ctrl="reset" aria-label="Reset ke Jalur">R</button>
-    <button id="btn-ctrl-drift" class="ctrl-anchor ctrl-drift t-btn t-drift" data-ctrl="drift">DRIFT</button>
+    <button id="btn-ctrl-item" class="ctrl-anchor ctrl-item t-btn t-item" data-ctrl="item" aria-label="Gunakan Item"><span id="hud-item-icon">🎁</span><span id="hud-item-lbl">ITEM</span></button>
     <button id="btn-ctrl-nitro" class="ctrl-anchor ctrl-nitro t-btn t-nitro" data-ctrl="nitro">NITRO</button>
     <button id="btn-ctrl-brake" class="ctrl-anchor ctrl-brake t-btn t-brake" data-ctrl="brake">REM</button>
     <button id="btn-ctrl-gas" class="ctrl-anchor ctrl-gas ctrl-fixed t-btn t-gas" aria-label="Gas">GAS</button>
@@ -355,7 +356,7 @@
         <input id="slider-joy-scale" class="field-range" type="range" min="60" max="160" step="5" value="100" />
       </div>
       <div>
-        <div class="field-label"><span>Skala Tombol Aksi (Gas/Rem/Drift/Nitro)</span><span id="lbl-btn-scale">1.0x</span></div>
+        <div class="field-label"><span>Skala Tombol Aksi (Gas/Rem/Item/Nitro)</span><span id="lbl-btn-scale">1.0x</span></div>
         <input id="slider-btn-scale" class="field-range" type="range" min="60" max="160" step="5" value="100" />
       </div>
       <div>
@@ -381,12 +382,12 @@
       </div>
       <div class="row-2">
         <div>
-          <div class="field-label"><span>Deadzone</span><span id="lbl-ctrl-deadzone">12%</span></div>
-          <input id="slider-ctrl-deadzone" class="field-range" type="range" min="0" max="35" value="12" />
+          <div class="field-label"><span>Deadzone</span><span id="lbl-ctrl-deadzone">6%</span></div>
+          <input id="slider-ctrl-deadzone" class="field-range" type="range" min="0" max="30" value="6" />
         </div>
         <div>
-          <div class="field-label"><span>Sensitivitas</span><span id="lbl-ctrl-sens">1.0x</span></div>
-          <input id="slider-ctrl-sens" class="field-range" type="range" min="50" max="180" step="5" value="100" />
+          <div class="field-label"><span>Sensitivitas</span><span id="lbl-ctrl-sens">1.25x</span></div>
+          <input id="slider-ctrl-sens" class="field-range" type="range" min="60" max="220" step="5" value="125" />
         </div>
       </div>
       <button id="btn-ctrl-gyro-cal" class="btn btn-sm btn-outline">📐 Kalibrasi Tengah Giroskop</button>
@@ -456,6 +457,7 @@
   <script src="./js/track-builder.js"></script>
   <script src="./js/physics-ai.js"></script>
   <script src="./js/camera-manager.js"></script>
+  <script src="./js/items-system.js"></script>
   <script src="./js/replay-system.js"></script>
   <script src="./js/controls-manager.js"></script>
   <script src="./js/multiplayer.js"></script>

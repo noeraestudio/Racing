@@ -432,6 +432,8 @@ input, textarea, select {
   overflow-y: hidden;
   scroll-snap-type: x mandatory;
   padding: 2px 2px 6px;
+  flex-shrink: 0;
+  min-height: 152px;
   -webkit-overflow-scrolling: touch;
 }
 .map-carousel::-webkit-scrollbar { height: 4px; }
@@ -439,6 +441,8 @@ input, textarea, select {
 
 .map-card-slide {
   flex: 0 0 186px;
+  min-width: 186px;
+  flex-shrink: 0;
   scroll-snap-align: start;
   text-align: left;
   padding: 8px;
@@ -463,7 +467,9 @@ input, textarea, select {
 }
 .map-preview-box {
   width: 100%;
-  height: 78px;
+  height: 82px;
+  min-height: 82px;
+  flex-shrink: 0;
   border-radius: 9px;
   overflow: hidden;
   position: relative;
@@ -627,9 +633,30 @@ input, textarea, select {
   right: 10px;
   width: 96px;
   height: 96px;
+  aspect-ratio: 1 / 1;
   border-radius: 12px;
-  background: rgba(9, 14, 28, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(9, 14, 28, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+#hud-turn-arrow {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.88);
+  border: 2px solid #facc15;
+  color: #fde047;
+  padding: 4px 16px;
+  border-radius: 999px;
+  font-weight: 900;
+  font-size: 0.88rem;
+  letter-spacing: 0.5px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+#hud-turn-arrow.sharp {
+  border-color: #ef4444;
+  background: rgba(127, 29, 29, 0.9);
+  color: #fef08a;
 }
 .hud-speedo {
   position: absolute;
@@ -654,14 +681,27 @@ input, textarea, select {
   margin-top: 4px;
   height: 7px;
   width: 100%;
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(148, 163, 184, 0.22);
+  border: 1px solid rgba(148, 163, 184, 0.28);
   border-radius: 999px;
   overflow: hidden;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.nitro-bar.has-nitro {
+  border-color: rgba(56, 189, 248, 0.7);
+  box-shadow: 0 0 10px rgba(6, 182, 212, 0.45);
 }
 #hud-nitro-fill {
   height: 100%;
-  width: 75%;
+  width: 0%;
+  background: #64748b;
+  transition: width 0.08s linear, background 0.2s ease;
+}
+.nitro-bar.has-nitro #hud-nitro-fill {
   background: linear-gradient(90deg, #06b6d4, #38bdf8, #a5f3fc);
+}
+.nitro-bar.firing #hud-nitro-fill {
+  background: linear-gradient(90deg, #f59e0b, #38bdf8, #ffffff);
 }
 #hud-wrong-way {
   position: absolute;
@@ -725,7 +765,7 @@ input, textarea, select {
 .ctrl-gas { right: 16px; bottom: 18px; transform: scale(var(--btn-scale)); transform-origin: bottom right; }
 .ctrl-brake { right: 108px; bottom: 18px; transform: scale(var(--btn-scale)); transform-origin: bottom right; }
 .ctrl-nitro { right: 18px; bottom: 112px; transform: scale(var(--btn-scale)); transform-origin: bottom right; }
-.ctrl-drift { right: 102px; bottom: 104px; transform: scale(var(--btn-scale)); transform-origin: bottom right; }
+.ctrl-item { right: 102px; bottom: 104px; transform: scale(var(--btn-scale)); transform-origin: bottom right; }
 .ctrl-reset { left: 18px; top: 68px; transform: scale(var(--btn-scale)); transform-origin: top left; }
 
 /* Tukar Sisi (Kemudi Kanan, Aksi Kiri) */
@@ -733,7 +773,7 @@ input, textarea, select {
 #touch-controls.layout-swapped .ctrl-gas:not(.has-custom-pos) { right: auto; left: 16px; transform-origin: bottom left; }
 #touch-controls.layout-swapped .ctrl-brake:not(.has-custom-pos) { right: auto; left: 108px; transform-origin: bottom left; }
 #touch-controls.layout-swapped .ctrl-nitro:not(.has-custom-pos) { right: auto; left: 18px; transform-origin: bottom left; }
-#touch-controls.layout-swapped .ctrl-drift:not(.has-custom-pos) { right: auto; left: 102px; transform-origin: bottom left; }
+#touch-controls.layout-swapped .ctrl-item:not(.has-custom-pos) { right: auto; left: 102px; transform-origin: bottom left; }
 
 /* Joystick Analog */
 #ctrl-joystick-base {
@@ -842,8 +882,50 @@ input, textarea, select {
 .t-arrow { width: 64px; height: 64px; font-size: 1.5rem; }
 .t-gas { width: 78px; height: 82px; background: rgba(34, 197, 94, 0.72); border-color: #bbf7d0; }
 .t-brake { width: 70px; height: 74px; background: rgba(239, 68, 68, 0.72); border-color: #fecaca; }
-.t-nitro { width: 68px; height: 68px; border-radius: 50%; background: rgba(6, 182, 212, 0.78); border-color: #cffafe; }
-.t-drift { width: 66px; height: 62px; background: rgba(245, 158, 11, 0.75); border-color: #fef3c7; color: #0f172a; }
+.t-nitro {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: rgba(51, 65, 85, 0.58);
+  border-color: rgba(148, 163, 184, 0.4);
+  color: rgba(226, 232, 240, 0.55);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+.t-nitro.has-nitro {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.92), rgba(14, 165, 233, 0.95));
+  border-color: #cffafe;
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.72);
+}
+.t-nitro.firing {
+  background: linear-gradient(135deg, #f59e0b, #06b6d4);
+  border-color: #fef08a;
+  color: #ffffff;
+  box-shadow: 0 0 24px rgba(250, 204, 21, 0.85);
+}
+.t-item {
+  width: 72px;
+  height: 68px;
+  border-radius: 16px;
+  background: rgba(51, 65, 85, 0.72);
+  border-color: rgba(148, 163, 184, 0.5);
+  color: #e2e8f0;
+  gap: 2px;
+  font-size: 0.62rem;
+}
+.t-item #hud-item-icon { font-size: 1.35rem; line-height: 1; }
+.t-item.has-item {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.92), rgba(239, 68, 68, 0.9));
+  border-color: #fef08a;
+  color: #fff;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.65);
+  animation: itemPulse 0.95s ease-in-out infinite alternate;
+}
+@keyframes itemPulse {
+  from { filter: brightness(1.0); }
+  to   { filter: brightness(1.25); }
+}
 .t-reset { width: 52px; height: 48px; border-radius: 12px; font-size: 0.72rem; background: rgba(51, 65, 85, 0.8); }
 
 /* Mode Drag Posisi Tata Letak (tombol GAS selalu fixed!) */

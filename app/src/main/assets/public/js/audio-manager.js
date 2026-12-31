@@ -446,6 +446,60 @@ window.AbrizamAudio = (function () {
     });
   }
 
+  function playItemPickup(isTurbo) {
+    if (isTurbo) {
+      playTone(520, 1040, 0.16, 'triangle', 0.18);
+    } else {
+      playTone(620, 920, 0.10, 'sine', 0.16);
+      setTimeout(() => playTone(880, 1280, 0.14, 'triangle', 0.16), 80);
+    }
+  }
+
+  function playItemUse(type) {
+    if (type === 'missile') {
+      playTone(300, 1180, 0.28, 'sawtooth', 0.18);
+    } else if (type === 'shield') {
+      playTone(420, 840, 0.24, 'sine', 0.20);
+      setTimeout(() => playTone(640, 980, 0.22, 'triangle', 0.14), 70);
+    } else if (type === 'emp') {
+      playTone(880, 120, 0.34, 'square', 0.16);
+    } else if (type === 'oil') {
+      playTone(280, 110, 0.18, 'sine', 0.18);
+    } else if (type === 'bomb') {
+      playTone(220, 95, 0.16, 'triangle', 0.22);
+    } else {
+      playNitroBurst();
+    }
+  }
+
+  function playExplosion() {
+    const audioCtx = ensureContext();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const bufLen = Math.floor(audioCtx.sampleRate * 0.32);
+    const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 1.4);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const f = audioCtx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(680, now);
+    f.frequency.exponentialRampToValueAtTime(90, now + 0.32);
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.38, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    src.connect(f);
+    f.connect(g);
+    g.connect(masterSfxGain);
+    src.start(now);
+    playTone(110, 32, 0.28, 'sawtooth', 0.28);
+  }
+
+  function playJump() {
+    playTone(180, 560, 0.22, 'triangle', 0.18);
+  }
+
   return {
     unlock,
     applyVolumes,
@@ -460,5 +514,9 @@ window.AbrizamAudio = (function () {
     playCrash,
     playNitroBurst,
     playWin,
+    playItemPickup,
+    playItemUse,
+    playExplosion,
+    playJump,
   };
 })();

@@ -70,28 +70,28 @@ window.AbrizamCarBuilder = (function () {
 
     const paintMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(colorHex || '#ef4444'),
-      roughness: 0.32,
-      metalness: 0.42,
+      roughness: 0.22,
+      metalness: 0.56,
     });
     const trimMat = new THREE.MeshStandardMaterial({
       color: 0x111827,
-      roughness: 0.7,
-      metalness: 0.25,
+      roughness: 0.62,
+      metalness: 0.35,
     });
     const chromeMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
-      roughness: 0.2,
-      metalness: 0.85,
+      color: 0xf1f5f9,
+      roughness: 0.14,
+      metalness: 0.92,
     });
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
-      roughness: 0.12,
-      metalness: 0.9,
+      roughness: 0.08,
+      metalness: 0.95,
       transparent: true,
-      opacity: 0.84,
+      opacity: 0.86,
     });
-    const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
-    const taillightMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+    const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfefce8 });
+    const taillightMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
     // Parameter roda default
     let wRadius = 0.38;
@@ -210,6 +210,32 @@ window.AbrizamCarBuilder = (function () {
       addBox(bodyTilt, 0.48, 0.18, 0.1, headlightMat, 0.66, 0.8, 2.35);
       addBox(bodyTilt, 0.32, 0.34, 0.1, taillightMat, -0.84, 0.82, -2.35);
       addBox(bodyTilt, 0.32, 0.34, 0.1, taillightMat, 0.84, 0.82, -2.35);
+    } else if (carId === 'hypercar') {
+      // Hypercar GT — agresif, sayap ganda, sirip tengah, aksen neon
+      wRadius = 0.36; wWidth = 0.36; wTrack = 1.1; wFrontZ = 1.48; wRearZ = -1.48;
+      rimColor = 0x38bdf8;
+      hoodY = 0.72; cockpitPos = { x: 0, y: 0.92, z: 0.12 };
+      exhaustOffsets = [[-0.28, 0.32, -2.38], [0, 0.34, -2.38], [0.28, 0.32, -2.38]];
+
+      addBox(bodyTilt, 2.16, 0.34, 4.68, paintMat, 0, 0.44, 0);
+      addBox(bodyTilt, 2.24, 0.12, 4.78, trimMat, 0, 0.24, 0);
+      addBox(bodyTilt, 2.0, 0.2, 1.35, paintMat, 0, 0.5, 1.72, 0.16);
+      addBox(bodyTilt, 0.22, 0.04, 4.5, chromeMat, 0, 0.63, 0.02);
+      // Side aero pods
+      addBox(bodyTilt, 0.3, 0.34, 1.45, trimMat, -1.04, 0.52, -0.3);
+      addBox(bodyTilt, 0.3, 0.34, 1.45, trimMat, 1.04, 0.52, -0.3);
+      // Kokpit jet + roof scoop + shark fin
+      addBox(bodyTilt, 1.54, 0.36, 2.15, glassMat, 0, 0.82, 0.08);
+      addBox(bodyTilt, 1.1, 0.12, 1.05, paintMat, 0, 1.0, 0.0);
+      addBox(bodyTilt, 0.14, 0.34, 1.15, paintMat, 0, 1.0, -1.05);
+      // Dual endplate GT Wing
+      addBox(bodyTilt, 0.08, 0.48, 0.55, trimMat, -0.96, 0.94, -2.22);
+      addBox(bodyTilt, 0.08, 0.48, 0.55, trimMat, 0.96, 0.94, -2.22);
+      addBox(bodyTilt, 2.22, 0.08, 0.52, paintMat, 0, 1.12, -2.24, 0.18);
+      // Lampu LED futuristik
+      addBox(bodyTilt, 0.62, 0.08, 0.12, headlightMat, -0.66, 0.52, 2.34);
+      addBox(bodyTilt, 0.62, 0.08, 0.12, headlightMat, 0.66, 0.52, 2.34);
+      addBox(bodyTilt, 1.88, 0.09, 0.09, taillightMat, 0, 0.56, -2.35);
     } else {
       // Supercar — rendah, lebar, sayap belakang GT agresif
       wRadius = 0.36; wWidth = 0.34; wTrack = 1.07; wFrontZ = 1.44; wRearZ = -1.44;
@@ -237,6 +263,42 @@ window.AbrizamCarBuilder = (function () {
       addBox(bodyTilt, 0.56, 0.09, 0.12, headlightMat, 0.66, 0.55, 2.26);
       addBox(bodyTilt, 1.78, 0.1, 0.09, taillightMat, 0, 0.58, -2.28);
     }
+
+    // Spion samping realistis di semua mobil
+    addBox(bodyTilt, 0.22, 0.12, 0.18, trimMat, -wTrack + 0.02, hoodY + 0.04, 0.62);
+    addBox(bodyTilt, 0.22, 0.12, 0.18, trimMat, wTrack - 0.02, hoodY + 0.04, 0.62);
+
+    // Sorotan lampu depan lembut ke aspal
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xfef9c3,
+      transparent: true,
+      opacity: 0.11,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const beamGeo = new THREE.PlaneGeometry(1.1, 4.4);
+    beamGeo.rotateX(-Math.PI / 2);
+    const beamL = new THREE.Mesh(beamGeo, beamMat);
+    beamL.position.set(-0.62, 0.08, wFrontZ + 2.8);
+    const beamR = new THREE.Mesh(beamGeo, beamMat);
+    beamR.position.set(0.62, 0.08, wFrontZ + 2.8);
+    root.add(beamL, beamR);
+
+    // Kubah Perisai Energi (muncul saat item PERISAI aktif)
+    const shieldMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(2.65, 18, 14),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.24,
+        wireframe: false,
+        depthWrite: false,
+      })
+    );
+    shieldMesh.scale.set(0.75, 0.62, 1.15);
+    shieldMesh.position.y = 0.95;
+    shieldMesh.visible = false;
+    root.add(shieldMesh);
 
     // 4 roda (2 depan dapat belok, 2 belakang tetap)
     const wheelFL = createWheel(wRadius, wWidth, rimColor);
@@ -308,9 +370,8 @@ window.AbrizamCarBuilder = (function () {
     dash.visible = false;
     bodyTilt.add(dash);
 
-    // --- LABEL NAMA PEMBALAP DI BELAKANG MOBIL & DI ATAS MOBIL ---
+    // --- LABEL NAMA PEMBALAP (SATU SAJA, MELAYANG DI ATAS MOBIL) ---
     let nameSprite = null;
-    let rearPlateMesh = null;
 
     function makeNameTexture(text, isPlayer) {
       const c = document.createElement('canvas');
@@ -352,30 +413,16 @@ window.AbrizamCarBuilder = (function () {
     function setDriverName(text, isPlayer) {
       if (!text) return;
       const tex = makeNameTexture(text, isPlayer);
+      const labelY = carId === 'suv' ? 2.72 : carId === 'pickup' ? 2.52 : 2.28;
 
-      // 1. Pelat nama di bumper belakang mobil (terlihat tepat di belakang mobil)
-      if (!rearPlateMesh) {
-        rearPlateMesh = new THREE.Mesh(
-          new THREE.PlaneGeometry(1.18, 0.30),
-          new THREE.MeshBasicMaterial({ map: tex, transparent: true })
-        );
-        rearPlateMesh.position.set(0, 0.50, wRearZ - 0.99);
-        rearPlateMesh.rotation.y = Math.PI;
-        bodyTilt.add(rearPlateMesh);
-      } else {
-        if (rearPlateMesh.material.map) rearPlateMesh.material.map.dispose();
-        rearPlateMesh.material.map = tex;
-        rearPlateMesh.material.needsUpdate = true;
-      }
-
-      // 2. Badge nama melayang tepat di belakang-atas mobil
       if (!nameSprite) {
         const sMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
         nameSprite = new THREE.Sprite(sMat);
         nameSprite.scale.set(2.35, 0.58, 1);
-        nameSprite.position.set(0, 2.35, -0.35);
+        nameSprite.position.set(0, labelY, 0);
         root.add(nameSprite);
       } else {
+        if (nameSprite.material.map) nameSprite.material.map.dispose();
         nameSprite.material.map = tex;
         nameSprite.material.needsUpdate = true;
       }
@@ -398,7 +445,10 @@ window.AbrizamCarBuilder = (function () {
       setLabelVisible(vis) {
         if (nameSprite) nameSprite.visible = !!vis;
       },
-      setVisuals(speed, steerAngle, isNitro, isBraking, dt) {
+      setShieldActive(active) {
+        shieldMesh.visible = !!active;
+      },
+      setVisuals(speed, steerAngle, isNitro, isBraking, dt, pitchAngle) {
         // Putar roda sesuai kecepatan
         const rotDelta = (speed / Math.max(0.3, wRadius)) * dt;
         this.wheels.forEach((w) => {
@@ -409,8 +459,9 @@ window.AbrizamCarBuilder = (function () {
         this.frontWheels.forEach((w) => {
           w.rotation.y = visualSteer;
         });
-        // Kemiringan bodi saat belok & akselerasi
+        // Kemiringan bodi saat belok & lompat di ramp
         bodyTilt.rotation.z = THREE.MathUtils.lerp(bodyTilt.rotation.z, steerAngle * Math.min(1, Math.abs(speed) / 35) * 0.06, 0.2);
+        bodyTilt.rotation.x = THREE.MathUtils.lerp(bodyTilt.rotation.x, pitchAngle || 0, 0.2);
         // Api nitro
         nitroFlames.forEach((fl) => {
           fl.visible = !!isNitro;

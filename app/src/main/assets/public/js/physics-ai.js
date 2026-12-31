@@ -38,11 +38,20 @@ window.AbrizamPhysics = (function () {
       steerAngle: 0,
       driftSlip: 0,
 
-      // Status nitro & efek
-      nitro: carStats.nitroCap * 0.75,
+      // Status nitro, item & lompat (mulai 0 — harus ambil item Turbo di jalan!)
+      nitro: 0,
       isNitro: false,
       isDrifting: false,
       isBraking: false,
+      heldItem: null,
+      shieldTimer: 0,
+      spinTimer: 0,
+      boostTimer: 0,
+      empSlowTimer: 0,
+      vy: 0,
+      airborne: false,
+      jumpCooldown: 0,
+      onShortcut: false,
       wrongWay: false,
       wrongWayTimer: 0,
       stuckTimer: 0,
@@ -201,42 +210,64 @@ window.AbrizamPhysics = (function () {
       return;
     }
 
+    if (racer.shieldTimer > 0) racer.shieldTimer = Math.max(0, racer.shieldTimer - dt);
+    if (racer.boostTimer > 0) racer.boostTimer = Math.max(0, racer.boostTimer - dt);
+    if (racer.empSlowTimer > 0) racer.empSlowTimer = Math.max(0, racer.empSlowTimer - dt);
+    if (racer.jumpCooldown > 0) racer.jumpCooldown = Math.max(0, racer.jumpCooldown - dt);
+
     const qBefore = track.queryNearest(racer.x, racer.z, racer.sampleIndex);
-    const onOffroad = Math.abs(qBefore.lateral) > qBefore.halfRoad;
+    const onOffroad = !qBefore.onShortcut && Math.abs(qBefore.lateral) > qBefore.halfRoad;
     const mapGrip = track.mapConfig.roadGrip;
     const effectiveGrip = racer.stats.grip * mapGrip * (onOffroad ? 0.85 : 1.0);
+
+    // Notifikasi masuk jalan pintas
+    if (qBefore.onShortcut && !racer.onShortcut) {
+      racer.onShortcut = true;
+      if (racer.isPlayer && hooks && hooks.onShortcut) hooks.onShortcut(racer);
+    } else if (!qBefore.onShortcut) {
+      racer.onShortcut = false;
+    }
 
     const gas = Math.max(0, Math.min(1, input.gas || 0));
     const brake = Math.max(0, Math.min(1, input.brake || 0));
     const rawSteer = Math.max(-1, Math.min(1, input.steer || 0));
     const wantDrift = !!input.drift && racer.speed > 14;
-    const wantNitro = !!input.nitro && racer.nitro > 2 && gas > 0.05 && !racer.finished;
+    const superBoost = racer.boostTimer > 0;
+    const wantNitro = (superBoost || (!!input.nitro && racer.nitro > 1)) && !racer.finished;
 
     racer.isNitro = wantNitro;
     racer.isDrifting = wantDrift && Math.abs(rawSteer) > 0.12;
     racer.isBraking = brake > 0.1 && racer.speed > 2;
 
-    // Konsumsi / isi ulang Nitro
-    if (wantNitro) {
-      racer.nitro = Math.max(0, racer.nitro - dt * 28);
-    } else if (racer.isDrifting) {
-      racer.nitro = Math.min(racer.stats.nitroCap, racer.nitro + dt * 16);
-    } else {
-      racer.nitro = Math.min(racer.stats.nitroCap, racer.nitro + dt * 2.2);
+    // Efek tergelincir minyak / bom / EMP
+    let spinSteer = 0;
+    if (racer.spinTimer > 0) {
+      racer.spinTimer = Math.max(0, racer.spinTimer - dt);
+      spinSteer = Math.sin(racer.spinTimer * 18) * 1.1;
     }
 
-    // Batas kecepatan efektif (naik saat nitro)
+    // Konsumsi Nitro (hanya terisi dari item Turbo di jalan, bonus Boost, atau mendarat dari Jump Ramp!)
+    if (superBoost) {
+      racer.nitro = racer.stats.nitroCap;
+    } else if (wantNitro) {
+      racer.nitro = Math.max(0, racer.nitro - dt * 24);
+    }
+
+    // Batas kecepatan efektif (naik saat nitro / turbo super, turun saat EMP)
+    const empMult = racer.empSlowTimer > 0 ? 0.62 : 1.0;
+    const shortcutBoost = racer.onShortcut ? 1.08 : 1.0;
     const maxSpeed =
-      (racer.stats.topSpeed + (wantNitro ? racer.stats.nitroPower : 0)) *
-      (onOffroad ? track.mapConfig.offroadDrag : 1.0);
+      (racer.stats.topSpeed + (wantNitro ? racer.stats.nitroPower + (superBoost ? 10 : 0) : 0)) *
+      (onOffroad ? track.mapConfig.offroadDrag : 1.0) * empMult * shortcutBoost;
 
     // Akselerasi & Rem / Mundur
     const rightX = -Math.cos(racer.yaw);
     const rightZ = Math.sin(racer.yaw);
 
-    if (gas > 0) {
-      const accelBoost = wantNitro ? 1.55 : 1.0;
-      racer.speed += racer.stats.accel * gas * accelBoost * dt;
+    if (gas > 0 || wantNitro) {
+      const throttle = wantNitro ? Math.max(gas, 0.92) : gas;
+      const accelBoost = wantNitro ? 1.65 : 1.0;
+      racer.speed += racer.stats.accel * throttle * accelBoost * dt;
     }
     if (brake > 0) {
       if (racer.speed > (racer.isBot ? 6.0 : 1.5)) {
@@ -255,25 +286,28 @@ window.AbrizamPhysics = (function () {
     }
     racer.speed = Math.max(racer.isBot ? 2.5 : -18, Math.min(maxSpeed, racer.speed));
 
-    // Kemudi responsif & halus agar tidak mudah menyenggol pembatas
-    const steerRate = racer.isBot ? 12 : 9.5;
-    racer.steerAngle = THREE.MathUtils.lerp(racer.steerAngle, rawSteer, Math.min(1, dt * steerRate));
+    // Kemudi ringan, lincah & langsung merespons tanpa terasa berat
+    const steerRate = racer.isBot ? 13 : 18.5;
+    const effectiveSteer = Math.max(-1.2, Math.min(1.2, rawSteer + spinSteer));
+    racer.steerAngle = THREE.MathUtils.lerp(racer.steerAngle, effectiveSteer, Math.min(1, dt * steerRate));
     const smoothSteer = racer.isBot
       ? racer.steerAngle
-      : Math.sign(racer.steerAngle) * Math.pow(Math.abs(racer.steerAngle), 1.18);
-    const speedFactor = racer.isBot ? Math.max(0.45, Math.min(1, Math.abs(racer.speed) / 10)) : Math.min(1, Math.abs(racer.speed) / 12);
-    const highSpeedDamp = 1 / (1 + Math.abs(racer.speed) * (racer.isBot ? 0.011 : 0.014));
+      : Math.sign(racer.steerAngle) * Math.pow(Math.abs(racer.steerAngle), 0.88);
+    const speedFactor = racer.isBot
+      ? Math.max(0.45, Math.min(1, Math.abs(racer.speed) / 10))
+      : Math.min(1, Math.abs(racer.speed) / 6.5);
+    const highSpeedDamp = 1 / (1 + Math.abs(racer.speed) * (racer.isBot ? 0.01 : 0.0055));
     const dirSign = racer.speed >= -0.5 ? 1 : -1;
     const driftTurnMult = racer.isDrifting ? 1.32 : 1.0;
     // +Z forward, kanan = -X => steer +1 mengurangi yaw (belok kanan)
     racer.yaw += -smoothSteer * racer.stats.handling * speedFactor * highSpeedDamp * driftTurnMult * dirSign * dt;
 
-    // Proyeksi kecepatan ke vektor arah + slip lateral untuk drift yang mulus
+    // Proyeksi kecepatan ke vektor arah dengan grip responsif agar mobil tidak terasa berat/ngesot
     const targetVx = Math.sin(racer.yaw) * racer.speed;
     const targetVz = Math.cos(racer.yaw) * racer.speed;
     const blendGrip = racer.isDrifting
-      ? Math.min(1, dt * (2.6 + effectiveGrip * 1.1))
-      : Math.min(1, dt * (6.8 + effectiveGrip * 4.2));
+      ? Math.min(1, dt * (3.2 + effectiveGrip * 1.4))
+      : Math.min(1, dt * (10.0 + effectiveGrip * 5.2));
 
     racer.vx = THREE.MathUtils.lerp(racer.vx, targetVx, blendGrip);
     racer.vz = THREE.MathUtils.lerp(racer.vz, targetVz, blendGrip);
@@ -320,8 +354,30 @@ window.AbrizamPhysics = (function () {
       }
     }
 
-    // Ikuti ketinggian permukaan track (mulus)
-    racer.y = THREE.MathUtils.lerp(racer.y, q.y, Math.min(1, dt * 16));
+    // Fisika vertikal Jump Ramps & gravitasi
+    if (q.rampLaunch && !racer.airborne && racer.jumpCooldown <= 0 && racer.speed > 14) {
+      racer.vy = Math.max(10.5, racer.speed * 0.34);
+      racer.airborne = true;
+      racer.jumpCooldown = 0.7;
+      if (racer.isPlayer && hooks && hooks.onJump) hooks.onJump(racer);
+    }
+
+    if (racer.airborne || racer.y > q.y + 0.15) {
+      racer.vy -= 28 * dt;
+      racer.y += racer.vy * dt;
+      if (racer.y <= q.y) {
+        racer.y = q.y;
+        if (racer.airborne && racer.vy < -6) {
+          racer.nitro = Math.min(racer.stats.nitroCap, racer.nitro + 18);
+          if (racer.isPlayer && hooks && hooks.onLand) hooks.onLand(racer);
+        }
+        racer.vy = 0;
+        racer.airborne = false;
+      }
+    } else {
+      racer.y = THREE.MathUtils.lerp(racer.y, q.y, Math.min(1, dt * 16));
+      racer.vy = 0;
+    }
 
     // Deteksi salah arah
     const fwdX = Math.sin(racer.yaw);
@@ -372,8 +428,15 @@ window.AbrizamPhysics = (function () {
     // Tandai checkpoint jika melewati dekat indeks checkpoint
     track.checkpointIndices.forEach((cpIdx, bit) => {
       const d = Math.abs(curIdx - cpIdx);
-      if (d < 14) {
+      if (d < 16) {
         racer.checkpointMask |= (1 << bit);
+      }
+      // Jika pemain memotong lewat jalan pintas, checkpoint di dalam rentang pintas tetap sah!
+      if (q.onShortcut && track.shortcut) {
+        const s = track.shortcut.startIdx;
+        const e = track.shortcut.endIdx;
+        const inside = s < e ? (cpIdx >= s && cpIdx <= e) : (cpIdx >= s || cpIdx <= e);
+        if (inside) racer.checkpointMask |= (1 << bit);
       }
     });
 
@@ -466,8 +529,14 @@ window.AbrizamPhysics = (function () {
     if (!racer.mesh) return;
     racer.mesh.position.set(racer.x, racer.y, racer.z);
     racer.mesh.rotation.y = racer.yaw;
-    if (racer.mesh.userData && racer.mesh.userData.setVisuals) {
-      racer.mesh.userData.setVisuals(racer.speed, racer.steerAngle, racer.isNitro, racer.isBraking, dt);
+    if (racer.mesh.userData) {
+      if (racer.mesh.userData.setShieldActive) {
+        racer.mesh.userData.setShieldActive(racer.shieldTimer > 0);
+      }
+      if (racer.mesh.userData.setVisuals) {
+        const pitch = racer.airborne ? Math.max(-0.28, Math.min(0.28, -racer.vy * 0.02)) : 0;
+        racer.mesh.userData.setVisuals(racer.speed, racer.steerAngle, racer.isNitro, racer.isBraking, dt, pitch);
+      }
     }
   }
 

@@ -32,6 +32,8 @@ window.AbrizamCamera = (function () {
 
   let curPos = new THREE.Vector3(0, 6, -12);
   let curLook = new THREE.Vector3(0, 1, 0);
+  let camYaw = 0;
+  let camY = 2.2;
   let orbitAngle = 0.6;
   let orbitPitch = 0.28;
   let orbitDist = 9.5;
@@ -40,6 +42,16 @@ window.AbrizamCamera = (function () {
   // State TV broadcast anchor agar kamera diam lalu berpindah halus tiap beberapa detik
   let broadcastAnchor = null;
   let broadcastSampleIdx = -999;
+
+  function expLerp(rate, dt) {
+    return 1 - Math.exp(-rate * Math.min(0.05, Math.max(0.001, dt)));
+  }
+
+  function wrapAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
 
   function getDistanceParams(distanceKey) {
     if (distanceKey === 'dekat') return { back: 6.2, up: 2.75 };
@@ -62,14 +74,16 @@ window.AbrizamCamera = (function () {
 
   function snapToRacer(camera, racer) {
     const cfg = window.AbrizamStorage.get().camera;
-    const fwdX = Math.sin(racer.yaw);
-    const fwdZ = Math.cos(racer.yaw);
+    camYaw = racer.yaw;
+    camY = racer.y;
+    const fwdX = Math.sin(camYaw);
+    const fwdZ = Math.cos(camYaw);
     if (cfg.mode === 'topdown') {
       curPos.set(racer.x - fwdX * 7.5, racer.y + 28, racer.z - fwdZ * 7.5);
       curLook.set(racer.x + fwdX * 4, racer.y + 0.5, racer.z + fwdZ * 4);
     } else if (cfg.mode === 'close') {
-      curPos.set(racer.x - fwdX * 5.0, racer.y + 2.15, racer.z - fwdZ * 5.0);
-      curLook.set(racer.x + fwdX * 8, racer.y + 1.05, racer.z + fwdZ * 8);
+      curPos.set(racer.x - fwdX * 5.2, racer.y + 2.18, racer.z - fwdZ * 5.2);
+      curLook.set(racer.x + fwdX * 10, racer.y + 1.1, racer.z + fwdZ * 10);
     } else {
       curPos.set(racer.x - fwdX * 8.2, racer.y + 3.55, racer.z - fwdZ * 8.2);
       curLook.set(racer.x + fwdX * 6, racer.y + 1.2, racer.z + fwdZ * 6);
@@ -88,17 +102,19 @@ window.AbrizamCamera = (function () {
       racer.mesh.userData.dash.visible = !isGarageOrMenu && cfg.mode === 'cockpit';
     }
 
-    // FOV dinamis saat mengebut / nitro
-    const baseFov = Number(cfg.fov) || 68;
-    const speedRatio = Math.max(0, Math.min(1.3, Math.abs(racer.speed) / 65));
-    const targetFov = baseFov + speedRatio * 10 + (racer.isNitro ? 8 : 0);
-    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 6));
+    // Smooth frame-rate-independent FOV (tidak berdenyut saat kamera dekat)
+    const baseFov = Number(cfg.fov) || 66;
+    const speedRatio = Math.max(0, Math.min(1.25, Math.abs(racer.speed) / 62));
+    const fovBoost = cfg.mode === 'close' ? (speedRatio * 4.5 + (racer.isNitro ? 5.0 : 0)) : (speedRatio * 8.5 + (racer.isNitro ? 6.5 : 0));
+    const targetFov = baseFov + fovBoost;
+    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, expLerp(4.2, dt));
     camera.updateProjectionMatrix();
 
-    // Camera shake saat kecepatan tinggi / nitro / drift
+    // Camera shake halus hanya saat nitro atau kecepatan puncak
+    const rawShake = Number(cfg.shake) || 0;
     const shakeAmp =
-      (Number(cfg.shake) || 0) *
-      (racer.isNitro ? 0.14 : (speedRatio > 0.72 ? (speedRatio - 0.72) * 0.14 : 0));
+      (cfg.mode === 'close' ? rawShake * 0.45 : rawShake) *
+      (racer.isNitro ? 0.09 : (speedRatio > 0.85 ? (speedRatio - 0.85) * 0.08 : 0));
     const sx = (Math.random() - 0.5) * shakeAmp;
     const sy = (Math.random() - 0.5) * shakeAmp;
 
@@ -116,8 +132,8 @@ window.AbrizamCamera = (function () {
       const rx = Math.cos(racer.yaw) * cp.x;
       const rz = -Math.sin(racer.yaw) * cp.x;
       curPos.set(
-        racer.x + rx + fwdX * cp.z + sx * 0.4,
-        racer.y + cp.y + 0.08 + sy * 0.4,
+        racer.x + rx + fwdX * cp.z + sx * 0.35,
+        racer.y + cp.y + 0.08 + sy * 0.35,
         racer.z + rz + fwdZ * cp.z
       );
       curLook.set(racer.x + fwdX * 24, racer.y + cp.y - 0.12, racer.z + fwdZ * 24);
@@ -126,79 +142,78 @@ window.AbrizamCamera = (function () {
       return;
     }
 
-    const smoothRate = 2.5 + (Number(cfg.smoothness) || 0.72) * 10.5;
-    const alpha = Math.min(1, dt * smoothRate);
-
-    if (cfg.mode === 'cinematic') {
-      cinemaTime += dt;
-      const dist = getDistanceParams(cfg.distance);
-      const sway = Math.sin(cinemaTime * 0.6) * 4.2;
-      const rightX = Math.cos(racer.yaw);
-      const rightZ = -Math.sin(racer.yaw);
-      const targetPos = new THREE.Vector3(
-        racer.x - fwdX * (dist.back + 1.5) + rightX * sway,
-        racer.y + dist.up + 1.6 + Math.sin(cinemaTime * 0.9) * 0.65,
-        racer.z - fwdZ * (dist.back + 1.5) + rightZ * sway
-      );
-      const targetLook = new THREE.Vector3(racer.x + fwdX * 5, racer.y + 1.0, racer.z + fwdZ * 5);
-      curPos.lerp(targetPos, alpha * 0.65);
-      curLook.lerp(targetLook, alpha * 0.85);
-      camera.position.set(curPos.x + sx, curPos.y + sy, curPos.z);
-      camera.lookAt(curLook);
-      return;
-    }
+    // Haluskan yaw & tinggi dengan peluruhan eksponensial (anti lag/berdenyut)
+    const yawDiff = wrapAngle(racer.yaw - camYaw);
+    const yawRate = 6.0 + (Number(cfg.smoothness) || 0.78) * 9.0;
+    camYaw += yawDiff * expLerp(yawRate, dt);
+    camY = THREE.MathUtils.lerp(camY, racer.y, expLerp(8.5, dt));
+    const smFwdX = Math.sin(camYaw);
+    const smFwdZ = Math.cos(camYaw);
 
     if (cfg.mode === 'topdown') {
-      const targetPos = new THREE.Vector3(
-        racer.x - fwdX * 8.0,
-        racer.y + 28 + speedRatio * 5.0,
-        racer.z - fwdZ * 8.0
+      curPos.set(
+        racer.x - smFwdX * 7.8 + sx * 0.25,
+        camY + 29 + speedRatio * 2.5 + sy * 0.25,
+        racer.z - smFwdZ * 7.8
       );
-      const targetLook = new THREE.Vector3(
-        racer.x + fwdX * 5.5,
-        racer.y + 0.5,
-        racer.z + fwdZ * 5.5
+      curLook.set(
+        racer.x + smFwdX * 6.0,
+        camY + 0.5,
+        racer.z + smFwdZ * 6.0
       );
-      curPos.lerp(targetPos, Math.min(1, dt * 7.5));
-      curLook.lerp(targetLook, Math.min(1, dt * 10));
-      camera.position.set(curPos.x + sx * 0.35, curPos.y + sy * 0.35, curPos.z);
+      camera.position.copy(curPos);
       camera.lookAt(curLook);
       return;
     }
 
     if (cfg.mode === 'close') {
-      const targetPos = new THREE.Vector3(
-        racer.x - fwdX * (4.9 + speedRatio * 0.55),
-        racer.y + 2.1,
-        racer.z - fwdZ * (4.9 + speedRatio * 0.55)
+      // Jarak tetap terhadap mobil (rigid follow pada yaw halus) agar tidak pernah berdenyut maju-mundur!
+      const fixedBack = 5.25;
+      curPos.set(
+        racer.x - smFwdX * fixedBack + sx,
+        camY + 2.18 + sy,
+        racer.z - smFwdZ * fixedBack
       );
-      const targetLook = new THREE.Vector3(
-        racer.x + fwdX * 9.0,
-        racer.y + 1.05,
-        racer.z + fwdZ * 9.0
+      curLook.set(
+        racer.x + smFwdX * 10.5,
+        camY + 1.08,
+        racer.z + smFwdZ * 10.5
       );
-      curPos.lerp(targetPos, Math.min(1, dt * (smoothRate + 2.5)));
-      curLook.lerp(targetLook, Math.min(1, dt * 13));
-      camera.position.set(curPos.x + sx, curPos.y + sy, curPos.z);
+      camera.position.copy(curPos);
       camera.lookAt(curLook);
       return;
     }
 
-    // Default: Kamera Belakang (Chase)
+    if (cfg.mode === 'cinematic') {
+      cinemaTime += dt;
+      const dist = getDistanceParams(cfg.distance);
+      const sway = Math.sin(cinemaTime * 0.55) * 3.8;
+      const rightX = Math.cos(camYaw);
+      const rightZ = -Math.sin(camYaw);
+      curPos.set(
+        racer.x - smFwdX * (dist.back + 1.4) + rightX * sway + sx,
+        camY + dist.up + 1.5 + Math.sin(cinemaTime * 0.8) * 0.55 + sy,
+        racer.z - smFwdZ * (dist.back + 1.4) + rightZ * sway
+      );
+      curLook.set(racer.x + smFwdX * 5.5, camY + 1.05, racer.z + smFwdZ * 5.5);
+      camera.position.copy(curPos);
+      camera.lookAt(curLook);
+      return;
+    }
+
+    // Default: Kamera Belakang (Chase) dengan jarak stabil
     const dist = getDistanceParams(cfg.distance);
-    const targetPos = new THREE.Vector3(
-      racer.x - fwdX * (dist.back + speedRatio * 1.15),
-      racer.y + dist.up,
-      racer.z - fwdZ * (dist.back + speedRatio * 1.15)
+    curPos.set(
+      racer.x - smFwdX * (dist.back + 0.35) + sx,
+      camY + dist.up + sy,
+      racer.z - smFwdZ * (dist.back + 0.35)
     );
-    const targetLook = new THREE.Vector3(
-      racer.x + fwdX * 7.5,
-      racer.y + 1.15,
-      racer.z + fwdZ * 7.5
+    curLook.set(
+      racer.x + smFwdX * 8.5,
+      camY + 1.15,
+      racer.z + smFwdZ * 8.5
     );
-    curPos.lerp(targetPos, alpha);
-    curLook.lerp(targetLook, Math.min(1, dt * 11));
-    camera.position.set(curPos.x + sx, curPos.y + sy, curPos.z);
+    camera.position.copy(curPos);
     camera.lookAt(curLook);
   }
 

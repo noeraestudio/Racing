@@ -61,13 +61,13 @@ window.AbrizamStorage = (function () {
       opacity: 0.85,         // 0.2..1.0
       layout: 'standard',    // standard | swapped
       steerMode: 'analog',   // analog | arrows | gyro
-      deadzone: 0.14,        // 0.0..0.35
-      sensitivity: 0.9,      // 0.5..1.8
+      deadzone: 0.06,        // 0.0..0.35
+      sensitivity: 1.25,     // 0.5..2.0
       // Posisi kustom hasil Drag Tata Letak (tombol GAS selalu fixed!)
       customPositions: {
         steer: null,
         brake: null,
-        drift: null,
+        item: null,
         nitro: null,
         reset: null,
       },
@@ -106,6 +106,12 @@ window.AbrizamStorage = (function () {
       if (raw) {
         const parsed = JSON.parse(raw);
         state = mergeDeep(deepClone(DEFAULT_SAVE), parsed);
+        if (!parsed.controlsV3Tuned) {
+          state.controls.deadzone = 0.06;
+          state.controls.sensitivity = 1.25;
+          state.controlsV3Tuned = true;
+          save();
+        }
       }
     } catch (_err) {
       state = deepClone(DEFAULT_SAVE);
@@ -129,7 +135,7 @@ window.AbrizamStorage = (function () {
     state.controls.customPositions = {
       steer: null,
       brake: null,
-      drift: null,
+      item: null,
       nitro: null,
       reset: null,
     };

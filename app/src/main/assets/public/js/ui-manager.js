@@ -822,8 +822,53 @@ window.AbrizamUI = (function () {
     document.getElementById('hud-lap').textContent = `${data.lap}/${data.totalLaps}`;
     document.getElementById('hud-time').textContent = formatTime(data.raceTimeMs);
     document.getElementById('hud-speed').textContent = String(data.speedKmh);
+
+    const hasNitro = data.nitroPct > 1;
+    const isFiring = !!data.isNitro && hasNitro;
     document.getElementById('hud-nitro-fill').style.width = `${data.nitroPct}%`;
+    const nitroBar = document.querySelector('.nitro-bar');
+    if (nitroBar) {
+      nitroBar.classList.toggle('has-nitro', hasNitro);
+      nitroBar.classList.toggle('firing', isFiring);
+    }
+    const nitroBtn = document.getElementById('btn-ctrl-nitro');
+    if (nitroBtn) {
+      nitroBtn.classList.toggle('has-nitro', hasNitro);
+      nitroBtn.classList.toggle('firing', isFiring);
+      nitroBtn.textContent = isFiring ? 'NOS!' : (hasNitro ? 'NOS' : 'NITRO');
+    }
+
     document.getElementById('hud-wrong-way').classList.toggle('hidden', !data.wrongWay);
+
+    // Indikator panah pemandu tikungan (hanya muncul saat sudah dekat tikungan)
+    const turnEl = document.getElementById('hud-turn-arrow');
+    if (turnEl) {
+      const turn = data.upcomingTurn;
+      if (turn && turn.dir !== 'straight' && !data.wrongWay) {
+        turnEl.textContent = turn.label;
+        turnEl.classList.remove('hidden');
+        turnEl.classList.toggle('sharp', turn.dir.startsWith('sharp'));
+      } else {
+        turnEl.classList.add('hidden');
+      }
+    }
+
+    // Tombol ITEM (pengganti DRIFT) menampilkan item acak yang didapat
+    const itemBtn = document.getElementById('btn-ctrl-item');
+    const itemIcon = document.getElementById('hud-item-icon');
+    const itemLbl = document.getElementById('hud-item-lbl');
+    if (itemBtn && itemIcon && itemLbl) {
+      const def = data.heldItem && window.AbrizamItems && window.AbrizamItems.ITEM_DEFS[data.heldItem];
+      if (def) {
+        itemBtn.classList.add('has-item');
+        itemIcon.textContent = def.icon;
+        itemLbl.textContent = def.label;
+      } else {
+        itemBtn.classList.remove('has-item');
+        itemIcon.textContent = '🎁';
+        itemLbl.textContent = 'ITEM';
+      }
+    }
   }
 
   function onRaceFinish(result) {

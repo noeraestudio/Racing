@@ -19,6 +19,7 @@ window.AbrizamControls = (function () {
     drift: false,
     nitro: false,
     reset: false,
+    useItem: false,
   };
 
   // Input per sumber supaya multi-touch + giroskop + keyboard tidak saling menimpa
@@ -28,9 +29,9 @@ window.AbrizamControls = (function () {
   let arrowRight = false;
   let touchGas = false;
   let touchBrake = false;
-  let touchDrift = false;
   let touchNitro = false;
   let pendingReset = false;
+  let pendingItem = false;
 
   // Input Giroskop (native Android SensorManager atau Web DeviceOrientation)
   let rawGyroTilt = 0;
@@ -53,8 +54,8 @@ window.AbrizamControls = (function () {
 
   function applyDeadzoneAndSens(val) {
     const cfg = getCfg();
-    const dz = Math.max(0, Math.min(0.35, Number(cfg.deadzone) || 0.12));
-    const sens = Math.max(0.5, Math.min(1.8, Number(cfg.sensitivity) || 1.0));
+    const dz = Math.max(0, Math.min(0.3, Number(cfg.deadzone) || 0.06));
+    const sens = Math.max(0.6, Math.min(2.2, Number(cfg.sensitivity) || 1.25));
     const abs = Math.abs(val);
     if (abs < dz) return 0;
     const norm = (abs - dz) / (1 - dz);
@@ -123,10 +124,12 @@ window.AbrizamControls = (function () {
     inputState.steer = applyDeadzoneAndSens(Math.max(-1, Math.min(1, rawSteer)));
     inputState.gas = Math.max(touchGas ? 1 : 0, kbGas, gp ? gp.gas : 0);
     inputState.brake = Math.max(touchBrake ? 1 : 0, kbBrake, gp ? gp.brake : 0);
-    inputState.drift = touchDrift || kbDrift || !!(gp && gp.drift);
+    inputState.drift = false;
     inputState.nitro = touchNitro || kbNitro || !!(gp && gp.nitro);
     inputState.reset = pendingReset || !!(gp && gp.reset);
+    inputState.useItem = pendingItem || kbDrift || !!(gp && gp.drift);
     pendingReset = false;
+    pendingItem = false;
 
     // Update indikator visual giroskop di HUD bila aktif
     const gyroBar = document.getElementById('hud-gyro-dot');
@@ -160,7 +163,7 @@ window.AbrizamControls = (function () {
     root.style.setProperty('--btn-scale', String(bScale));
 
     // Posisi kustom hasil drag (persen layar; tombol GAS selalu fixed)
-    const keysMap = ['steer', 'brake', 'drift', 'nitro', 'reset'];
+    const keysMap = ['steer', 'brake', 'item', 'nitro', 'reset'];
     keysMap.forEach((key) => {
       const el = document.querySelector(`[data-ctrl="${key}"]`);
       if (!el) return;
@@ -248,7 +251,7 @@ window.AbrizamControls = (function () {
       e.preventDefault();
       const rect = zone.getBoundingClientRect();
       joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-      joyRadius = Math.max(28, rect.width * 0.36);
+      joyRadius = Math.max(22, rect.width * 0.27);
       joyPointerId = e.pointerId;
       if (zone.setPointerCapture) {
         try { zone.setPointerCapture(e.pointerId); } catch (_err) {}
@@ -340,7 +343,7 @@ window.AbrizamControls = (function () {
     window.addEventListener('blur', () => {
       Object.keys(keys).forEach((k) => { keys[k] = false; });
       touchSteer = 0; arrowLeft = false; arrowRight = false;
-      touchGas = false; touchBrake = false; touchDrift = false; touchNitro = false;
+      touchGas = false; touchBrake = false; touchNitro = false;
     });
   }
 
@@ -357,7 +360,7 @@ window.AbrizamControls = (function () {
     bindHoldButton('btn-steer-right', () => { arrowRight = true; }, () => { arrowRight = false; });
     bindHoldButton('btn-ctrl-gas', () => { touchGas = true; }, () => { touchGas = false; });
     bindHoldButton('btn-ctrl-brake', () => { touchBrake = true; }, () => { touchBrake = false; });
-    bindHoldButton('btn-ctrl-drift', () => { touchDrift = true; }, () => { touchDrift = false; });
+    bindHoldButton('btn-ctrl-item', () => { pendingItem = true; }, () => {});
     bindHoldButton('btn-ctrl-nitro', () => { touchNitro = true; }, () => { touchNitro = false; });
     bindHoldButton('btn-ctrl-reset', () => { pendingReset = true; }, () => {});
 
@@ -366,8 +369,9 @@ window.AbrizamControls = (function () {
 
   function resetAllInput() {
     touchSteer = 0; arrowLeft = false; arrowRight = false;
-    touchGas = false; touchBrake = false; touchDrift = false; touchNitro = false;
+    touchGas = false; touchBrake = false; touchNitro = false;
     pendingReset = false;
+    pendingItem = false;
     const knob = document.getElementById('ctrl-joystick-knob');
     if (knob) knob.style.transform = 'translate(0px, 0px)';
   }

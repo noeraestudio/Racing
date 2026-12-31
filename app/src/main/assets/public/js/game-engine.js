@@ -111,11 +111,11 @@ window.AbrizamEngine = (function () {
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(68, window.innerWidth / Math.max(1, window.innerHeight), 0.25, 620);
 
-    hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.95);
+    hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x475569, 1.32);
     scene.add(hemiLight);
 
-    sunLight = new THREE.DirectionalLight(0xfff7ed, 0.95);
-    sunLight.position.set(80, 140, 60);
+    sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+    sunLight.position.set(85, 160, 70);
     scene.add(sunLight);
 
     initSmokePool();
@@ -201,12 +201,22 @@ window.AbrizamEngine = (function () {
   }
 
   function ensureTrack(mapId) {
-    if (track && track.mapConfig.id === mapId) return;
-    if (track) track.dispose();
-    const mapCfg = window.ABRIZAM_DATA.getMap(mapId);
-    track = window.AbrizamTrackBuilder.buildTrack(scene, mapCfg);
-    hemiLight.color.setHex(mapCfg.theme.ambientColor);
-    sunLight.color.setHex(mapCfg.theme.sunColor);
+    if (!track || track.mapConfig.id !== mapId) {
+      if (track) track.dispose();
+      const mapCfg = window.ABRIZAM_DATA.getMap(mapId);
+      track = window.AbrizamTrackBuilder.buildTrack(scene, mapCfg);
+    }
+    // WAJIB pulihkan atmosfer, langit & fog setiap kali masuk lintasan
+    // (mencegah bug jalan gelap setelah keluar dari Garasi atau saat Balap Lagi!)
+    if (track) {
+      track.group.visible = true;
+      if (track.applyAtmosphere) track.applyAtmosphere(scene);
+      const mapCfg = track.mapConfig;
+      hemiLight.color.setHex(mapCfg.theme.ambientColor);
+      hemiLight.intensity = 1.32;
+      sunLight.color.setHex(mapCfg.theme.sunColor);
+      sunLight.intensity = 1.15;
+    }
   }
 
   function loadAttractScene() {
@@ -214,6 +224,7 @@ window.AbrizamEngine = (function () {
     hideGarage();
     clearReplayRacers();
     clearRacers();
+    if (window.AbrizamItems) window.AbrizamItems.clearAll();
 
     const save = window.AbrizamStorage.get();
     ensureTrack(save.racePrefs.mapId || 'sirkuit');
@@ -249,12 +260,15 @@ window.AbrizamEngine = (function () {
     appMode = 'garage';
     clearRacers();
     clearReplayRacers();
+    if (window.AbrizamItems) window.AbrizamItems.clearAll();
     if (track) track.group.visible = false;
     window.AbrizamAudio.updateEngine(0, false, false, false);
     window.AbrizamAudio.playMusic('menu');
 
     scene.background = new THREE.Color(0x0b1220);
     scene.fog = new THREE.Fog(0x0b1220, 18, 42);
+    hemiLight.intensity = 1.15;
+    sunLight.intensity = 1.05;
 
     if (!garageGroup) {
       garageGroup = new THREE.Group();
@@ -401,6 +415,11 @@ window.AbrizamEngine = (function () {
     racers.forEach((r) => window.AbrizamPhysics.syncMesh(r, 0.016));
     window.AbrizamCamera.snapToRacer(camera, playerRacer);
 
+    // Siapkan item di jalan (Turbo Orb & Kotak Item Acak)
+    if (window.AbrizamItems) {
+      window.AbrizamItems.setupForTrack(scene, track);
+    }
+
     // Siapkan rekaman replay telemetri
     window.AbrizamReplay.startRecording(currentMapId, currentTotalLaps, racers);
 
@@ -537,6 +556,32 @@ window.AbrizamEngine = (function () {
     minimapCtx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
     minimapCtx.lineWidth = 4;
     minimapCtx.stroke();
+
+    // Garis jalan pintas (cyan putus-putus)
+    if (track.shortcut && track.shortcut.points && track.shortcut.points.length > 1) {
+      minimapCtx.beginPath();
+      track.shortcut.points.forEach((sp, i) => {
+        const mx = sp.pos.x * scale + ox;
+        const mz = sp.pos.z * scale + oz;
+        if (i === 0) minimapCtx.moveTo(mx, mz);
+        else minimapCtx.lineTo(mx, mz);
+      });
+      minimapCtx.setLineDash([4, 3]);
+      minimapCtx.strokeStyle = '#22d3ee';
+      minimapCtx.lineWidth = 2.6;
+      minimapCtx.stroke();
+      minimapCtx.setLineDash([]);
+    }
+
+    // Titik jump ramp (kuning kecil)
+    if (track.ramps) {
+      minimapCtx.fillStyle = '#fb923c';
+      track.ramps.forEach((rp) => {
+        minimapCtx.beginPath();
+        minimapCtx.arc(rp.x * scale + ox, rp.z * scale + oz, 2.8, 0, Math.PI * 2);
+        minimapCtx.fill();
+      });
+    }
 
     // Titik start/finish
     const s0 = track.samples[0].pos;
@@ -676,7 +721,31 @@ window.AbrizamEngine = (function () {
       onAutoReset: (r) => {
         if (r.isPlayer) uiCallbacks.onToast('Terdeteksi tersangkut — reset otomatis');
       },
+      onJump: (r) => {
+        if (r.isPlayer) {
+          window.AbrizamAudio.playJump();
+          uiCallbacks.onToast('🚀 JUMP!');
+        }
+      },
+      onLand: (r) => {
+        if (r.isPlayer) {
+          window.AbrizamAudio.playNitroBurst();
+          uiCallbacks.onToast('Landing mulus! +Turbo');
+        }
+      },
+      onShortcut: (r) => {
+        if (r.isPlayer) {
+          window.AbrizamAudio.playItemPickup(true);
+          uiCallbacks.onToast('⚡ JALAN PINTAS!');
+        }
+      },
+      onToast: uiCallbacks.onToast,
     };
+
+    // Aktifkan item pemain jika menekan tombol ITEM / Spasi
+    if (playerInput.useItem && playerRacer.heldItem && window.AbrizamItems) {
+      window.AbrizamItems.useItem(playerRacer, racers, track, hooks);
+    }
 
     racers.forEach((r) => {
       let inp;
@@ -687,9 +756,18 @@ window.AbrizamEngine = (function () {
       } else {
         const diffCfg = window.ABRIZAM_DATA.BOT_DIFFICULTIES[r.difficulty] || window.ABRIZAM_DATA.BOT_DIFFICULTIES.santai;
         inp = window.AbrizamPhysics.computeBotInput(r, track, racers, playerRacer.totalProgress, diffCfg);
+        // Bot sesekali memakai item yang diambil
+        if (r.heldItem && window.AbrizamItems && Math.random() < 0.015) {
+          window.AbrizamItems.useItem(r, racers, track, hooks);
+        }
       }
       window.AbrizamPhysics.stepRacer(r, inp, track, dt, raceTimeMs, currentTotalLaps, hooks);
     });
+
+    // Update seluruh item, turbo orb, rudal, bom, minyak, & EMP
+    if (window.AbrizamItems) {
+      window.AbrizamItems.update(dt, now * 0.001, racers, track, hooks);
+    }
 
     window.AbrizamPhysics.resolveCarCollisions(racers, hooks);
     window.AbrizamPhysics.updateStandings(racers);
@@ -725,8 +803,15 @@ window.AbrizamEngine = (function () {
     // Rekam frame telemetri replay
     window.AbrizamReplay.recordFrame(raceTimeMs, racers);
 
+    const camMode = (window.AbrizamStorage.get().camera && window.AbrizamStorage.get().camera.mode) || 'close';
+    if (track.updateTurnArrows) {
+      track.updateTurnArrows(playerRacer.sampleIndex, camMode, now * 0.001);
+    }
+
     window.AbrizamCamera.updateRaceCamera(camera, playerRacer, dt, false);
     drawMinimap(racers, playerRacer);
+
+    const upcomingTurn = track.getUpcomingTurn ? track.getUpcomingTurn(playerRacer.sampleIndex) : { dir: 'straight', label: '' };
 
     uiCallbacks.onRaceUpdate({
       position: playerRacer.position,
@@ -735,8 +820,12 @@ window.AbrizamEngine = (function () {
       totalLaps: currentTotalLaps,
       speedKmh: Math.round(Math.abs(playerRacer.speed) * 4.2),
       nitroPct: Math.round((playerRacer.nitro / playerRacer.stats.nitroCap) * 100),
+      isNitro: playerRacer.isNitro,
       raceTimeMs,
       wrongWay: playerRacer.wrongWay,
+      heldItem: playerRacer.heldItem,
+      shieldActive: playerRacer.shieldTimer > 0,
+      upcomingTurn,
     });
 
     renderer.render(scene, camera);
