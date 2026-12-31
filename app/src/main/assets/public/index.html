@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Abrizam Racing</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Kanvas 3D Three.js penuh layar -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Countdown 3-2-1-MULAI -->
+  <div id="countdown-overlay" class="hidden">3</div>
+
+  <!-- Toast Notifikasi -->
+  <div id="toast-box" class="hidden"></div>
+
+  <!-- Banner Mode Drag Tata Letak -->
+  <div id="layout-edit-banner" class="hidden">
+    <span>✋ Mode Uji &amp; Geser Posisi Kontrol</span>
+    <button id="btn-layout-reset" class="btn btn-sm btn-outline">Reset</button>
+    <button id="btn-layout-save" class="btn btn-sm btn-success">Simpan</button>
+  </div>
+
+  <!-- ==================== HUD BALAPAN ==================== -->
+  <div id="race-hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-stats">
+        <div class="hud-pill"><span>Posisi</span><strong id="hud-pos">1/4</strong></div>
+        <div class="hud-pill"><span>Lap</span><strong id="hud-lap">1/3</strong></div>
+        <div class="hud-pill"><span>Waktu</span><strong id="hud-time">00:00.00</strong></div>
+      </div>
+      <div class="hud-actions">
+        <button id="btn-hud-cam" class="btn btn-sm btn-outline">📷 Belakang</button>
+        <button id="btn-hud-pause" class="btn btn-sm btn-outline">⏸</button>
+      </div>
+    </div>
+    <canvas id="hud-minimap" width="120" height="120"></canvas>
+    <div id="hud-wrong-way" class="hidden">⚠ SALAH ARAH!</div>
+    <div class="hud-speedo">
+      <div id="hud-speed">0</div>
+      <div class="speed-unit">KM/JAM • NITRO</div>
+      <div class="nitro-bar"><div id="hud-nitro-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- ==================== KONTROL SENTUH ANDROID ==================== -->
+  <div id="touch-controls" data-hidden-race="1">
+    <!-- Joystick Analog / Tombol Panah -->
+    <div class="ctrl-anchor ctrl-steer-group" data-ctrl="steer">
+      <div id="ctrl-joystick-base">
+        <div id="ctrl-joystick-knob"></div>
+      </div>
+      <div class="arrow-pad">
+        <button id="btn-steer-left" class="t-btn t-arrow" aria-label="Belok Kiri">◀</button>
+        <button id="btn-steer-right" class="t-btn t-arrow" aria-label="Belok Kanan">▶</button>
+      </div>
+    </div>
+
+    <button id="btn-ctrl-reset" class="ctrl-anchor ctrl-reset t-btn t-reset" data-ctrl="reset" aria-label="Reset ke Jalur">R</button>
+    <button id="btn-ctrl-drift" class="ctrl-anchor ctrl-drift t-btn t-drift" data-ctrl="drift">DRIFT</button>
+    <button id="btn-ctrl-nitro" class="ctrl-anchor ctrl-nitro t-btn t-nitro" data-ctrl="nitro">NITRO</button>
+    <button id="btn-ctrl-brake" class="ctrl-anchor ctrl-brake t-btn t-brake" data-ctrl="brake">REM</button>
+    <button id="btn-ctrl-gas" class="ctrl-anchor ctrl-gas t-btn t-gas" data-ctrl="gas">GAS</button>
+  </div>
+
+  <!-- ==================== PEMUTAR REPLAY ==================== -->
+  <div id="replay-hud" class="hidden">
+    <div class="rp-bar">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span class="rp-badge">● REPLAY</span>
+        <strong id="rp-focus-info" style="font-size:0.8rem;">Pembalap • 0 KM/J</strong>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button id="btn-rp-focus" class="btn btn-sm btn-outline">🔄 Mobil</button>
+        <button id="btn-rp-cam" class="btn btn-sm btn-outline">📷 Chase</button>
+        <button id="btn-rp-exit" class="btn btn-sm btn-primary">Keluar Replay</button>
+      </div>
+    </div>
+    <div class="rp-bar">
+      <button id="btn-rp-play" class="btn btn-sm btn-cyan">⏸ Jeda</button>
+      <div style="display:flex; gap:4px;">
+        <button class="chip" data-rp-speed="0.5">0.5x</button>
+        <button class="chip selected" data-rp-speed="1">1x</button>
+        <button class="chip" data-rp-speed="2">2x</button>
+      </div>
+      <div class="rp-seek-wrap">
+        <input id="rp-seek" type="range" min="0" max="1000" value="0" />
+        <span id="rp-time">00:00 / 00:00</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POPUP MENU UTAMA ==================== -->
+  <div id="modal-menu" class="modal-overlay">
+    <div class="modal-card menu-card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="brand-badge">3D Mobile Racing</span>
+        <span class="coin-pill">🪙 <span class="js-coins">2.500</span></span>
+      </div>
+      <div>
+        <h1 class="brand-title">ABRIZAM RACING</h1>
+        <p class="brand-sub">4 Map Indonesia • 5 Mobil 3D • Mabar Wi-Fi &amp; Replay</p>
+      </div>
+      <div class="menu-grid">
+        <button id="btn-menu-play" class="btn btn-lg btn-primary span-2">🏁 MULAI BALAPAN</button>
+        <button id="btn-menu-garage" class="btn btn-cyan">🚗 Garasi &amp; Upgrade</button>
+        <button id="btn-menu-lan" class="btn btn-amber">📶 Mabar Wi-Fi (LAN)</button>
+        <button id="btn-menu-controls" class="btn btn-outline">🎮 Kontrol &amp; Joystick</button>
+        <button id="btn-menu-camera" class="btn btn-outline">📷 Kamera</button>
+        <button id="btn-menu-audio" class="btn btn-outline span-2">🔊 Pengaturan Audio</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POPUP GARASI 3D ==================== -->
+  <div id="modal-garage" class="modal-overlay transparent-bg hidden">
+    <div class="garage-top-bar">
+      <button id="btn-garage-back" class="btn btn-sm btn-outline">← Kembali</button>
+      <div class="coin-pill">🪙 <span class="js-coins">2.500</span></div>
+    </div>
+    <div class="garage-dock">
+      <div style="display:flex; flex-direction:column; gap:8px; justify-content:center;">
+        <div class="car-nav">
+          <button id="btn-garage-prev" class="btn btn-sm btn-outline">◀</button>
+          <div class="car-name-wrap">
+            <div id="garage-car-name" class="car-name">Hatchback</div>
+            <div id="garage-car-tagline" class="car-tagline">Lincah &amp; hemat</div>
+            <div style="font-size:0.74rem; color:#67e8f9; font-weight:800; margin-top:2px;">Top Speed: <span id="garage-topspeed">195 KM/J</span></div>
+          </div>
+          <button id="btn-garage-next" class="btn btn-sm btn-outline">▶</button>
+        </div>
+        <div id="garage-colors" class="color-row"></div>
+        <button id="btn-garage-action" class="btn btn-success">✓ Mobil Aktif</button>
+      </div>
+      <div id="garage-upgrades" class="upgrade-list"></div>
+    </div>
+  </div>
+
+  <!-- ==================== POPUP PILIH MAP & JUMLAH LAP ==================== -->
+  <div id="modal-maps" class="modal-overlay hidden">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h2 class="modal-title">Pilih Map &amp; Persiapan Balap</h2>
+        <button id="btn-maps-back" class="btn btn-sm btn-outline">← Kembali</button>
+      </div>
+      <div id="map-grid" class="map-grid"></div>
+      <div>
+        <div class="field-label"><span>Jumlah Lap</span></div>
+        <div id="lap-chips" class="chip-row"></div>
+      </div>
+      <div class="row-2">
+        <div>
+          <label class="field-label" for="sel-bot-count">Jumlah Bot AI</label>
+          <select id="sel-bot-count" class="field-select">
+            <option value="1">1 Bot</option>
+            <option value="2">2 Bot</option>
+            <option value="3" selected>3 Bot</option>
+            <option value="4">4 Bot</option>
+            <option value="5">5 Bot</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="sel-bot-diff">Level Bot</label>
+          <select id="sel-bot-diff" class="field-select">
+            <option value="santai">Santai</option>
+            <option value="menengah" selected>Menengah</option>
+            <option value="ngebut">Ngebut</option>
+          </select>
+        </div>
+      </div>
+      <div class="record-strip">
+        <span>Rekor Lap Tercepat: <strong id="map-best-lap">--:--.--</strong></span>
+        <span>Total Waktu Terbaik: <strong id="map-best-total">--:--.--</strong></span>
+      </div>
+      <button id="btn-maps-start" class="btn btn-lg btn-primary">🏁 GAS BALAP SEKARANG</button>
+    </div>
+  </div>
+
+  <!-- ==================== POPUP MABAR WI-FI (LAN) ==================== -->
+  <div id="modal-lan" class="modal-overlay hidden">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h2 class="modal-title">Mabar Wi-Fi (LAN) — WebRTC &amp; Relay</h2>
+        <button id="btn-lan-back" class="btn btn-sm btn-outline">← Kembali</button>
+      </div>
+      <div class="row-2">
+        <div>
+          <label class="field-label" for="lan-name">Nama Pembalap</label>
+          <input id="lan-name" class="field-input" maxlength="18" placeholder="Pembalap" />
+        </div>
+        <div class="row-2" style="gap:6px;">
+          <div>
+            <label class="field-label" for="lan-map">Map</label>
+            <select id="lan-map" class="field-select"></select>
+          </div>
+          <div>
+            <label class="field-label" for="lan-laps">Lap</label>
+            <select id="lan-laps" class="field-select"></select>
+          </div>
+        </div>
+      </div>
+      <div id="lan-status" class="lan-status">Belum terhubung. Buat Room (Host) atau Gabung Room via Wi-Fi yang sama.</div>
+      <div class="row-2">
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <button id="btn-lan-host" class="btn btn-sm btn-cyan">1. Buat Room (Offer)</button>
+          <button id="btn-lan-join" class="btn btn-sm btn-outline">Gabung via Offer (Buat Answer)</button>
+          <button id="btn-lan-accept" class="btn btn-sm btn-amber">Host: Terima Kode Answer</button>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <textarea id="lan-code-out" class="field-area" readonly placeholder="Kode Offer / Answer keluar di sini..."></textarea>
+          <button id="btn-lan-copy" class="btn btn-sm btn-outline">📋 Salin Kode Keluar</button>
+          <textarea id="lan-code-in" class="field-area" placeholder="Tempel kode Offer / Answer lawan di sini..."></textarea>
+        </div>
+      </div>
+      <div class="row-2" style="align-items:end;">
+        <div>
+          <label class="field-label" for="lan-ws-url">Opsional: WebSocket LAN Relay URL</label>
+          <input id="lan-ws-url" class="field-input" placeholder="ws://192.168.1.10:8080" />
+        </div>
+        <div style="display:flex; gap:6px;">
+          <input id="lan-ws-room" class="field-input" placeholder="Kode Room" style="max-width:120px;" />
+          <button id="btn-lan-ws" class="btn btn-sm btn-outline">Sambung WS</button>
+        </div>
+      </div>
+      <button id="btn-lan-start" class="btn btn-lg btn-primary" disabled>🚀 Mulai Balapan Mabar (Host)</button>
+      <div style="font-size:0.71rem; color:var(--muted); text-align:center;">
+        Host menyinkronkan map, jumlah lap &amp; seed. Jika koneksi putus di tengah lomba, slot lawan otomatis digantikan AI Bot.
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POPUP PENGATURAN AUDIO ==================== -->
+  <div id="modal-audio" class="modal-overlay hidden">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2 class="modal-title">Pengaturan Audio</h2>
+        <button id="btn-audio-close" class="btn btn-sm btn-outline">Tutup</button>
+      </div>
+      <div>
+        <div class="field-label"><span>Volume Musik</span><span id="lbl-music-vol">45%</span></div>
+        <input id="slider-music-vol" class="field-range" type="range" min="0" max="100" value="45" />
+      </div>
+      <div>
+        <div class="field-label"><span>Volume Efek Suara (Mesin/Drift/SFX)</span><span id="lbl-sfx-vol">72%</span></div>
+        <input id="slider-sfx-vol" class="field-range" type="range" min="0" max="100" value="72" />
+      </div>
+      <button id="btn-audio-mute" class="btn btn-outline">🔊 Suara Aktif</button>
+      <div style="font-size:0.72rem; color:var(--muted);">
+        File audio eksternal diatur lewat <code>audio-config.js</code> &amp; folder <code>assets/audio/</code>. Jika belum tersedia, game otomatis memakai synthesizer Web Audio API.
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POPUP PENGATURAN KAMERA ==================== -->
+  <div id="modal-camera" class="modal-overlay hidden">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2 class="modal-title">Pengaturan Kamera</h2>
+        <button id="btn-cam-close" class="btn btn-sm btn-outline">Tutup</button>
+      </div>
+      <div class="row-2">
+        <div>
+          <label class="field-label" for="sel-cam-mode">Mode Kamera</label>
+          <select id="sel-cam-mode" class="field-select">
+            <option value="chase">Belakang (Chase)</option>
+            <option value="hood">Kap Mesin (Hood)</option>
+            <option value="cockpit">Kokpit / Dashboard</option>
+            <option value="cinematic">Sinematik (Drone)</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="sel-cam-dist">Jarak Kamera</label>
+          <select id="sel-cam-dist" class="field-select">
+            <option value="dekat">Dekat</option>
+            <option value="normal" selected>Normal</option>
+            <option value="jauh">Jauh</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <div class="field-label"><span>Kecepatan Ikut (Smoothness)</span><span id="lbl-cam-smooth">72%</span></div>
+        <input id="slider-cam-smooth" class="field-range" type="range" min="25" max="100" value="72" />
+      </div>
+      <div>
+        <div class="field-label"><span>Getaran Kecepatan (Shake)</span><span id="lbl-cam-shake">65%</span></div>
+        <input id="slider-cam-shake" class="field-range" type="range" min="0" max="100" value="65" />
+      </div>
+      <div>
+        <div class="field-label"><span>Sudut Pandang (FOV)</span><span id="lbl-cam-fov">68°</span></div>
+        <input id="slider-cam-fov" class="field-range" type="range" min="55" max="85" value="68" />
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POPUP PENGATURAN KONTROL / JOYSTICK ==================== -->
+  <div id="modal-controls" class="modal-overlay hidden">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2 class="modal-title">Pengaturan Kontrol &amp; Joystick</h2>
+        <button id="btn-ctrl-close" class="btn btn-sm btn-outline">Tutup</button>
+      </div>
+      <div>
+        <div class="field-label"><span>Skala / Ukuran Joystick</span><span id="lbl-joy-scale">1.0x</span></div>
+        <input id="slider-joy-scale" class="field-range" type="range" min="60" max="160" step="5" value="100" />
+      </div>
+      <div>
+        <div class="field-label"><span>Skala Tombol Aksi (Gas/Rem/Drift/Nitro)</span><span id="lbl-btn-scale">1.0x</span></div>
+        <input id="slider-btn-scale" class="field-range" type="range" min="60" max="160" step="5" value="100" />
+      </div>
+      <div>
+        <div class="field-label"><span>Opasitas / Transparansi</span><span id="lbl-ctrl-opacity">85%</span></div>
+        <input id="slider-ctrl-opacity" class="field-range" type="range" min="20" max="100" step="5" value="85" />
+      </div>
+      <div class="row-2">
+        <div>
+          <label class="field-label" for="sel-ctrl-layout">Tata Letak</label>
+          <select id="sel-ctrl-layout" class="field-select">
+            <option value="standard">Standar (Kiri-Kanan)</option>
+            <option value="swapped">Tukar Sisi</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="sel-ctrl-steer">Mode Kemudi</label>
+          <select id="sel-ctrl-steer" class="field-select">
+            <option value="analog">Joystick Analog</option>
+            <option value="arrows">Tombol Panah</option>
+          </select>
+        </div>
+      </div>
+      <div class="row-2">
+        <div>
+          <div class="field-label"><span>Deadzone</span><span id="lbl-ctrl-deadzone">12%</span></div>
+          <input id="slider-ctrl-deadzone" class="field-range" type="range" min="0" max="35" value="12" />
+        </div>
+        <div>
+          <div class="field-label"><span>Sensitivitas</span><span id="lbl-ctrl-sens">1.0x</span></div>
+          <input id="slider-ctrl-sens" class="field-range" type="range" min="50" max="180" step="5" value="100" />
+        </div>
+      </div>
+      <div class="row-2">
+        <button id="btn-ctrl-edit-layout" class="btn btn-cyan">✋ Uji &amp; Drag Posisi</button>
+        <button id="btn-ctrl-reset-pos" class="btn btn-outline">↺ Reset Posisi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POPUP JEDA ==================== -->
+  <div id="modal-pause" class="modal-overlay hidden">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2 class="modal-title">Balapan Dijeda</h2>
+      </div>
+      <button id="btn-pause-resume" class="btn btn-lg btn-primary">▶ Lanjutkan Balapan</button>
+      <div class="menu-grid">
+        <button id="btn-pause-controls" class="btn btn-outline">🎮 Kontrol</button>
+        <button id="btn-pause-camera" class="btn btn-outline">📷 Kamera</button>
+        <button id="btn-pause-audio" class="btn btn-outline">🔊 Audio</button>
+        <button id="btn-pause-restart" class="btn btn-outline">↺ Ulangi</button>
+      </div>
+      <button id="btn-pause-menu" class="btn btn-muted">Keluar ke Menu Utama</button>
+    </div>
+  </div>
+
+  <!-- ==================== POPUP HASIL BALAPAN ==================== -->
+  <div id="modal-finish" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="res-title" class="modal-title">🏆 JUARA 1!</h2>
+          <div id="res-subtitle" style="font-size:0.76rem; color:var(--muted);">Sirkuit • 3 Lap</div>
+        </div>
+        <div class="coin-pill">🪙 <span class="js-coins">2.500</span></div>
+      </div>
+      <div id="res-record-badge" class="record-badge hidden">REKOR BARU!</div>
+      <div class="res-metrics">
+        <div class="metric-box"><span>Total Waktu</span><strong id="res-time">00:00.00</strong></div>
+        <div class="metric-box"><span>Lap Tercepat</span><strong id="res-best-lap">00:00.00</strong></div>
+        <div class="metric-box"><span>Hadiah</span><strong id="res-coins" style="color:#fde047;">+0 Koin</strong></div>
+      </div>
+      <table class="standings-table">
+        <thead>
+          <tr><th>Pos</th><th>Pembalap</th><th>Mobil</th><th>Waktu</th></tr>
+        </thead>
+        <tbody id="res-standings"></tbody>
+      </table>
+      <div class="menu-grid">
+        <button id="btn-res-replay" class="btn btn-cyan span-2">🎬 Putar Replay Balapan</button>
+        <button id="btn-res-restart" class="btn btn-primary">🏁 Balap Lagi</button>
+        <button id="btn-res-menu" class="btn btn-outline">Menu Utama</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bundel Three.js lokal (bebas CDN / anti 404) -->
+  <script src="./vendor/three.min.js"></script>
+  <!-- Konfigurasi audio terpisah agar mudah diedit sebelum build GitHub Actions -->
+  <script src="./audio-config.js"></script>
+  <!-- Modul game Abrizam Racing -->
+  <script src="./js/storage.js"></script>
+  <script src="./js/data-config.js"></script>
+  <script src="./js/audio-manager.js"></script>
+  <script src="./js/car-builder.js"></script>
+  <script src="./js/track-builder.js"></script>
+  <script src="./js/physics-ai.js"></script>
+  <script src="./js/camera-manager.js"></script>
+  <script src="./js/replay-system.js"></script>
+  <script src="./js/controls-manager.js"></script>
+  <script src="./js/multiplayer.js"></script>
+  <script src="./js/game-engine.js"></script>
+  <script src="./js/ui-manager.js"></script>
+  <script src="./js/main.js"></script>
+</body>
+</html>

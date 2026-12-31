@@ -1,0 +1,6 @@
+{
+  "name": "Abrizam Racing",
+  "description": "Game balapan 3D Android berbahasa Indonesia dengan 4 map, 5 mobil, garasi upgrade, mabar Wi-Fi LAN, kamera dinamis, dan pemutar replay.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

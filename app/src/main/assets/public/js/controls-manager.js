@@ -1,0 +1,327 @@
+/* ============================================================================
+ * KONTROL SENTUH ANDROID, SKALA JOYSTICK & MODE DRAG TATA LETAK
+ * ============================================================================
+ * Mendukung:
+ *  - Virtual joystick analog kiri/kanan ATAU mode tombol panah
+ *  - Tombol Gas, Rem/Mundur, Rem Tangan/Drift, Nitro, Reset (R)
+ *  - Skala joystick (0.6x–1.6x, default 1.0x), skala tombol aksi, opasitas
+ *    (20%–100%), tukar sisi kiri-kanan, deadzone, dan sensitivitas kemudi
+ *  - Mode "Uji Tata Letak / Drag Posisi" yang langsung menyimpan posisi X/Y
+ *    ke penyimpanan lokal (localStorage)
+ *  - Input tambahan keyboard (WASD/Panah, Spasi, Shift, R, C, P/Esc) & Gamepad
+ * ========================================================================== */
+
+window.AbrizamControls = (function () {
+  const inputState = {
+    steer: 0,
+    gas: 0,
+    brake: 0,
+    drift: false,
+    nitro: false,
+    reset: false,
+  };
+
+  // Input per sumber supaya multi-touch + keyboard tidak saling menimpa
+  const keys = {};
+  let touchSteer = 0;
+  let arrowLeft = false;
+  let arrowRight = false;
+  let touchGas = false;
+  let touchBrake = false;
+  let touchDrift = false;
+  let touchNitro = false;
+  let pendingReset = false;
+
+  let editMode = false;
+  let joyPointerId = null;
+  let joyCenter = { x: 0, y: 0 };
+  let joyRadius = 46;
+  let activeDragEl = null;
+  let dragOffset = { x: 0, y: 0 };
+
+  let onCameraCycle = null;
+  let onPauseToggle = null;
+
+  function getCfg() {
+    return window.AbrizamStorage.get().controls;
+  }
+
+  function applyDeadzoneAndSens(val) {
+    const cfg = getCfg();
+    const dz = Math.max(0, Math.min(0.35, Number(cfg.deadzone) || 0.12));
+    const sens = Math.max(0.5, Math.min(1.8, Number(cfg.sensitivity) || 1.0));
+    const abs = Math.abs(val);
+    if (abs < dz) return 0;
+    const norm = (abs - dz) / (1 - dz);
+    return Math.sign(val) * Math.min(1, norm * sens);
+  }
+
+  function readGamepad() {
+    if (!navigator.getGamepads) return null;
+    const pads = navigator.getGamepads();
+    for (let i = 0; i < pads.length; i++) {
+      const gp = pads[i];
+      if (gp && gp.connected) {
+        return {
+          steer: gp.axes[0] || 0,
+          gas: gp.buttons[7] ? gp.buttons[7].value : (gp.buttons[0] && gp.buttons[0].pressed ? 1 : 0),
+          brake: gp.buttons[6] ? gp.buttons[6].value : (gp.buttons[1] && gp.buttons[1].pressed ? 1 : 0),
+          drift: !!(gp.buttons[4] && gp.buttons[4].pressed) || !!(gp.buttons[2] && gp.buttons[2].pressed),
+          nitro: !!(gp.buttons[5] && gp.buttons[5].pressed) || !!(gp.buttons[3] && gp.buttons[3].pressed),
+          reset: !!(gp.buttons[8] && gp.buttons[8].pressed),
+        };
+      }
+    }
+    return null;
+  }
+
+  function poll() {
+    const kbSteer = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+    const kbGas = keys.ArrowUp || keys.KeyW ? 1 : 0;
+    const kbBrake = keys.ArrowDown || keys.KeyS ? 1 : 0;
+    const kbDrift = !!keys.Space;
+    const kbNitro = !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyN);
+
+    const tSteerArrows = (arrowRight ? 1 : 0) - (arrowLeft ? 1 : 0);
+    const gp = readGamepad();
+
+    let rawSteer = touchSteer !== 0 ? touchSteer : (tSteerArrows !== 0 ? tSteerArrows : kbSteer);
+    if (gp && Math.abs(gp.steer) > 0.08) rawSteer = gp.steer;
+
+    inputState.steer = applyDeadzoneAndSens(Math.max(-1, Math.min(1, rawSteer)));
+    inputState.gas = Math.max(touchGas ? 1 : 0, kbGas, gp ? gp.gas : 0);
+    inputState.brake = Math.max(touchBrake ? 1 : 0, kbBrake, gp ? gp.brake : 0);
+    inputState.drift = touchDrift || kbDrift || !!(gp && gp.drift);
+    inputState.nitro = touchNitro || kbNitro || !!(gp && gp.nitro);
+    inputState.reset = pendingReset || !!(gp && gp.reset);
+    pendingReset = false;
+
+    return inputState;
+  }
+
+  // Terapkan skala joystick, skala tombol, opasitas, tukar sisi, dan posisi kustom
+  function applyLayout() {
+    const cfg = getCfg();
+    const root = document.getElementById('touch-controls');
+    if (!root) return;
+
+    const jScale = Math.max(0.6, Math.min(1.6, Number(cfg.joystickScale) || 1.0));
+    const bScale = Math.max(0.6, Math.min(1.6, Number(cfg.buttonScale) || 1.0));
+    const opacity = Math.max(0.2, Math.min(1.0, Number(cfg.opacity) || 0.85));
+
+    root.style.opacity = String(opacity);
+    root.classList.toggle('layout-swapped', cfg.layout === 'swapped');
+    root.classList.toggle('mode-arrows', cfg.steerMode === 'arrows');
+    root.classList.toggle('layout-edit-mode', editMode);
+
+    root.style.setProperty('--joy-scale', String(jScale));
+    root.style.setProperty('--btn-scale', String(bScale));
+
+    // Posisi kustom hasil drag (persen layar)
+    const keysMap = ['steer', 'gas', 'brake', 'drift', 'nitro', 'reset'];
+    keysMap.forEach((key) => {
+      const el = document.querySelector(`[data-ctrl="${key}"]`);
+      if (!el) return;
+      const pos = cfg.customPositions && cfg.customPositions[key];
+      if (pos && typeof pos.xPct === 'number' && typeof pos.yPct === 'number') {
+        el.classList.add('has-custom-pos');
+        el.style.left = `${pos.xPct}%`;
+        el.style.top = `${pos.yPct}%`;
+        el.style.right = 'auto';
+        el.style.bottom = 'auto';
+      } else {
+        el.classList.remove('has-custom-pos');
+        el.style.left = '';
+        el.style.top = '';
+        el.style.right = '';
+        el.style.bottom = '';
+      }
+    });
+  }
+
+  function setEditMode(enabled) {
+    editMode = !!enabled;
+    const banner = document.getElementById('layout-edit-banner');
+    const root = document.getElementById('touch-controls');
+    if (banner) banner.classList.toggle('hidden', !editMode);
+    if (root) {
+      root.classList.toggle('active', editMode || !root.dataset.hiddenRace);
+    }
+    applyLayout();
+  }
+
+  function bindHoldButton(id, onDown, onUp) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const down = (e) => {
+      if (editMode) return;
+      e.preventDefault();
+      el.classList.add('pressed');
+      if (el.setPointerCapture && e.pointerId !== undefined) {
+        try { el.setPointerCapture(e.pointerId); } catch (_err) {}
+      }
+      onDown();
+    };
+    const up = (e) => {
+      if (editMode) return;
+      if (e) e.preventDefault();
+      el.classList.remove('pressed');
+      onUp();
+    };
+    el.addEventListener('pointerdown', down, { passive: false });
+    el.addEventListener('pointerup', up, { passive: false });
+    el.addEventListener('pointercancel', up, { passive: false });
+    el.addEventListener('pointerleave', up, { passive: false });
+  }
+
+  function bindJoystick() {
+    const zone = document.getElementById('ctrl-joystick-base');
+    const knob = document.getElementById('ctrl-joystick-knob');
+    if (!zone || !knob) return;
+
+    function updateKnob(clientX, clientY) {
+      const dx = clientX - joyCenter.x;
+      const dist = Math.min(joyRadius, Math.abs(dx));
+      const clampedX = Math.sign(dx) * dist;
+      const ratio = clampedX / joyRadius;
+      knob.style.transform = `translate(${clampedX}px, 0px)`;
+      touchSteer = ratio;
+    }
+
+    zone.addEventListener('pointerdown', (e) => {
+      if (editMode) return;
+      e.preventDefault();
+      const rect = zone.getBoundingClientRect();
+      joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      joyRadius = Math.max(28, rect.width * 0.36);
+      joyPointerId = e.pointerId;
+      if (zone.setPointerCapture) {
+        try { zone.setPointerCapture(e.pointerId); } catch (_err) {}
+      }
+      updateKnob(e.clientX, e.clientY);
+    }, { passive: false });
+
+    zone.addEventListener('pointermove', (e) => {
+      if (editMode || e.pointerId !== joyPointerId) return;
+      e.preventDefault();
+      updateKnob(e.clientX, e.clientY);
+    }, { passive: false });
+
+    const release = (e) => {
+      if (e && e.pointerId !== joyPointerId) return;
+      joyPointerId = null;
+      touchSteer = 0;
+      knob.style.transform = 'translate(0px, 0px)';
+    };
+    zone.addEventListener('pointerup', release);
+    zone.addEventListener('pointercancel', release);
+  }
+
+  // Sistem Drag-and-Drop posisi tombol saat mode Uji Tata Letak aktif
+  function bindDragPositions() {
+    const draggables = document.querySelectorAll('[data-ctrl]');
+    draggables.forEach((el) => {
+      el.addEventListener('pointerdown', (e) => {
+        if (!editMode) return;
+        e.preventDefault();
+        e.stopPropagation();
+        activeDragEl = el;
+        const rect = el.getBoundingClientRect();
+        dragOffset = {
+          x: e.clientX - (rect.left + rect.width / 2),
+          y: e.clientY - (rect.top + rect.height / 2),
+        };
+        if (el.setPointerCapture) {
+          try { el.setPointerCapture(e.pointerId); } catch (_err) {}
+        }
+      }, { passive: false });
+
+      el.addEventListener('pointermove', (e) => {
+        if (!editMode || activeDragEl !== el) return;
+        e.preventDefault();
+        const w = window.innerWidth || 1;
+        const h = window.innerHeight || 1;
+        const cx = e.clientX - dragOffset.x;
+        const cy = e.clientY - dragOffset.y;
+        const xPct = Math.max(8, Math.min(92, (cx / w) * 100));
+        const yPct = Math.max(12, Math.min(90, (cy / h) * 100));
+
+        const key = el.dataset.ctrl;
+        getCfg().customPositions[key] = {
+          xPct: Number(xPct.toFixed(1)),
+          yPct: Number(yPct.toFixed(1)),
+        };
+        el.classList.add('has-custom-pos');
+        el.style.left = `${xPct}%`;
+        el.style.top = `${yPct}%`;
+        el.style.right = 'auto';
+        el.style.bottom = 'auto';
+      }, { passive: false });
+
+      const finish = () => {
+        if (!editMode || activeDragEl !== el) return;
+        activeDragEl = null;
+        window.AbrizamStorage.save();
+      };
+      el.addEventListener('pointerup', finish);
+      el.addEventListener('pointercancel', finish);
+    });
+  }
+
+  function bindKeyboard() {
+    window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
+        return;
+      }
+      keys[e.code] = true;
+      if (e.code === 'KeyR') pendingReset = true;
+      if (e.code === 'KeyC' && onCameraCycle) onCameraCycle();
+      if ((e.code === 'KeyP' || e.code === 'Escape') && onPauseToggle) onPauseToggle();
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+    window.addEventListener('blur', () => {
+      Object.keys(keys).forEach((k) => { keys[k] = false; });
+      touchSteer = 0; arrowLeft = false; arrowRight = false;
+      touchGas = false; touchBrake = false; touchDrift = false; touchNitro = false;
+    });
+  }
+
+  function init(callbacks) {
+    onCameraCycle = callbacks && callbacks.onCameraCycle;
+    onPauseToggle = callbacks && callbacks.onPauseToggle;
+
+    bindJoystick();
+    bindDragPositions();
+    bindKeyboard();
+
+    bindHoldButton('btn-steer-left', () => { arrowLeft = true; }, () => { arrowLeft = false; });
+    bindHoldButton('btn-steer-right', () => { arrowRight = true; }, () => { arrowRight = false; });
+    bindHoldButton('btn-ctrl-gas', () => { touchGas = true; }, () => { touchGas = false; });
+    bindHoldButton('btn-ctrl-brake', () => { touchBrake = true; }, () => { touchBrake = false; });
+    bindHoldButton('btn-ctrl-drift', () => { touchDrift = true; }, () => { touchDrift = false; });
+    bindHoldButton('btn-ctrl-nitro', () => { touchNitro = true; }, () => { touchNitro = false; });
+    bindHoldButton('btn-ctrl-reset', () => { pendingReset = true; }, () => {});
+
+    applyLayout();
+  }
+
+  function resetAllInput() {
+    touchSteer = 0; arrowLeft = false; arrowRight = false;
+    touchGas = false; touchBrake = false; touchDrift = false; touchNitro = false;
+    pendingReset = false;
+    const knob = document.getElementById('ctrl-joystick-knob');
+    if (knob) knob.style.transform = 'translate(0px, 0px)';
+  }
+
+  return {
+    init,
+    poll,
+    applyLayout,
+    setEditMode,
+    isEditMode: () => editMode,
+    resetAllInput,
+    triggerReset: () => { pendingReset = true; },
+  };
+})();

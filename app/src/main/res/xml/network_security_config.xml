@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mengizinkan koneksi cleartext ws:// khusus untuk server Relay Mabar Wi-Fi LAN lokal -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

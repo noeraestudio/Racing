@@ -1,0 +1,90 @@
+name: Build Abrizam Racing APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Ambil source code repo
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Setup Node.js 20 untuk Capacitor CLI
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # 3. Setup Java JDK 17 untuk Gradle Android build
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      # 4. Pastikan folder assets/audio ada dan tidak kosong sebelum dibungkus ke APK
+      - name: Verify assets/audio is not empty
+        run: |
+          if [ ! -d "assets/audio" ] || [ -z "$(ls -A assets/audio)" ]; then
+            echo "ERROR: Folder assets/audio tidak ditemukan atau kosong!"
+            exit 1
+          fi
+          echo "Isi assets/audio:"
+          ls -lh assets/audio
+
+      # 5. Install dependensi Node.js (gunakan npm ci jika package-lock.json ada)
+      - name: Install Node dependencies
+        run: |
+          if [ -f "package-lock.json" ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      # 6. Sinkronisasi Capacitor Android (jika proyek memakai folder android/ terpisah)
+      - name: Sync Capacitor Android
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      # 7. Salin seluruh file audio dari assets/audio/* ke aset aktif WebView & Capacitor Android
+      - name: Copy audio assets into Android assets
+        run: |
+          mkdir -p app/src/main/assets/public/assets/audio
+          cp -rf assets/audio/* app/src/main/assets/public/assets/audio/
+          if [ -d "android/app/src/main/assets/public" ]; then
+            mkdir -p android/app/src/main/assets/public/assets/audio
+            cp -rf assets/audio/* android/app/src/main/assets/public/assets/audio/
+            echo "Audio disalin ke android/app/src/main/assets/public/assets/audio/"
+          fi
+          ls -lh app/src/main/assets/public/assets/audio
+
+      # 8. Build debug APK (mengutamakan proyek Android root Gradle atau folder android/ Capacitor)
+      - name: Build Debug APK
+        run: |
+          if [ -f "android/gradlew" ]; then
+            chmod +x android/gradlew
+            (cd android && ./gradlew assembleDebug --no-daemon)
+            echo "APK_PATH=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+          else
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --no-daemon
+            echo "APK_PATH=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+          fi
+
+      # 9. Unggah hasil app-debug.apk sebagai artifact GitHub Actions
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AbrizamRacing-debug-apk
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
