@@ -226,55 +226,59 @@
     </div>
   </div>
 
-  <!-- ==================== POPUP MABAR WI-FI (LAN) ==================== -->
+  <!-- ==================== POPUP MABAR WI-FI (LAN OTOMATIS) ==================== -->
   <div id="modal-lan" class="modal-overlay hidden">
     <div class="modal-card wide">
       <div class="modal-header">
-        <h2 class="modal-title">Mabar Wi-Fi (LAN) — WebRTC &amp; Relay</h2>
+        <div>
+          <h2 class="modal-title">Mabar Wi-Fi (Satu Jaringan)</h2>
+          <div class="modal-sub-hint">Room otomatis muncul di layar teman tanpa ketik kode panjang</div>
+        </div>
         <button id="btn-lan-back" class="btn btn-sm btn-outline">← Kembali</button>
       </div>
-      <div class="row-2">
-        <div>
-          <label class="field-label" for="lan-name">Nama Pembalap</label>
-          <input id="lan-name" class="field-input" maxlength="18" placeholder="Pembalap" />
-        </div>
-        <div class="row-2" style="gap:6px;">
-          <div>
-            <label class="field-label" for="lan-map">Map</label>
-            <select id="lan-map" class="field-select"></select>
+
+      <div id="lan-status" class="lan-status info">Mencari room otomatis di Wi-Fi yang sama...</div>
+
+      <div class="lan-lobby-grid">
+        <!-- Panel Host (Buat Room) -->
+        <div class="lan-panel">
+          <div class="lan-panel-title">Buat Room (Player 1)</div>
+          <div class="row-2" style="gap:6px;">
+            <div>
+              <label class="field-label" for="lan-map">Sirkuit</label>
+              <select id="lan-map" class="field-select"></select>
+            </div>
+            <div>
+              <label class="field-label" for="lan-laps">Lap</label>
+              <select id="lan-laps" class="field-select"></select>
+            </div>
           </div>
-          <div>
-            <label class="field-label" for="lan-laps">Lap</label>
-            <select id="lan-laps" class="field-select"></select>
+          <button id="btn-lan-host" class="btn btn-cyan" style="width:100%;">📡 Buat Room Baru</button>
+          <div id="lan-host-code-box" class="lan-code-box hidden">
+            <span>KODE ROOM (4 ANGKA)</span>
+            <strong id="lan-host-code">----</strong>
+          </div>
+          <button id="btn-lan-start" class="btn btn-lg btn-primary" disabled>🚀 Mulai Balapan Mabar</button>
+        </div>
+
+        <!-- Panel Join Otomatis (Player 2) -->
+        <div class="lan-panel">
+          <div class="lan-panel-header">
+            <span class="lan-panel-title">Room Ditemukan Otomatis</span>
+            <button id="btn-lan-refresh" class="btn btn-sm btn-outline" style="min-height:30px; padding:4px 8px;">↻ Scan</button>
+          </div>
+          <div id="lan-room-list" class="lan-room-list">
+            <div class="lan-empty">Belum ada room di Wi-Fi ini.<br/>Tekan <strong>Buat Room Baru</strong> di HP Player 1.</div>
+          </div>
+          <div class="lan-code-join">
+            <input id="lan-code-input" class="field-input" type="tel" inputmode="numeric" maxlength="4" placeholder="Kode 4 angka" />
+            <button id="btn-lan-join-code" class="btn btn-sm btn-amber" style="white-space:nowrap;">Gabung</button>
           </div>
         </div>
       </div>
-      <div id="lan-status" class="lan-status">Belum terhubung. Buat Room (Host) atau Gabung Room via Wi-Fi yang sama.</div>
-      <div class="row-2">
-        <div style="display:flex; flex-direction:column; gap:6px;">
-          <button id="btn-lan-host" class="btn btn-sm btn-cyan">1. Buat Room (Offer)</button>
-          <button id="btn-lan-join" class="btn btn-sm btn-outline">Gabung via Offer (Buat Answer)</button>
-          <button id="btn-lan-accept" class="btn btn-sm btn-amber">Host: Terima Kode Answer</button>
-        </div>
-        <div style="display:flex; flex-direction:column; gap:6px;">
-          <textarea id="lan-code-out" class="field-area" readonly placeholder="Kode Offer / Answer keluar di sini..."></textarea>
-          <button id="btn-lan-copy" class="btn btn-sm btn-outline">📋 Salin Kode Keluar</button>
-          <textarea id="lan-code-in" class="field-area" placeholder="Tempel kode Offer / Answer lawan di sini..."></textarea>
-        </div>
-      </div>
-      <div class="row-2" style="align-items:end;">
-        <div>
-          <label class="field-label" for="lan-ws-url">Opsional: WebSocket LAN Relay URL</label>
-          <input id="lan-ws-url" class="field-input" placeholder="ws://192.168.1.10:8080" />
-        </div>
-        <div style="display:flex; gap:6px;">
-          <input id="lan-ws-room" class="field-input" placeholder="Kode Room" style="max-width:120px;" />
-          <button id="btn-lan-ws" class="btn btn-sm btn-outline">Sambung WS</button>
-        </div>
-      </div>
-      <button id="btn-lan-start" class="btn btn-lg btn-primary" disabled>🚀 Mulai Balapan Mabar (Host)</button>
+
       <div style="font-size:0.71rem; color:var(--muted); text-align:center;">
-        Host menyinkronkan map, jumlah lap &amp; seed. Jika koneksi putus di tengah lomba, slot lawan otomatis digantikan AI Bot.
+        Pastikan kedua HP terhubung ke Wi-Fi atau Hotspot yang sama. Jika putus di tengah lomba, lawan otomatis diganti AI Bot.
       </div>
     </div>
   </div>

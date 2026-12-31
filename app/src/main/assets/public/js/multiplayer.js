@@ -1,103 +1,75 @@
 /* ============================================================================
- * MULTIPLAYER MABAR WI-FI (LAN) — ABRIZAM RACING
+ * MULTIPLAYER MABAR WI-FI (LAN) OTOMATIS — ABRIZAM RACING
  * ============================================================================
- * Mendukung 2 jalur koneksi LAN tanpa server cloud eksternal:
- *  1. WebRTC DataChannel P2P (kode Room / SDP ringkas terkompresi Base64)
- *  2. WebSocket LAN Relay opsional (contoh: ws://192.168.1.10:8080)
+ * Jalur koneksi:
+ *  1. Android Native LAN Bridge (`window.AndroidLan`):
+ *     - Auto-discovery room otomatis di jaringan Wi-Fi / hotspot yang sama
+ *       via UDP Broadcast (tanpa perlu ketik kode!).
+ *     - Fallback kode room ringkas 4 angka jika jaringan membatasi broadcast.
+ *     - Koneksi langsung TCP socket latensi rendah tanpa server internet.
+ *  2. BroadcastChannel Fallback (saat diuji di dua tab browser tanpa APK).
  *
  * Host menyinkronkan mapId, totalLaps, dan seed mulai balapan.
- * Jika koneksi lawan terputus di tengah balapan, slot pemain tersebut
- * otomatis digantikan AI Bot agar balapan tetap berjalan mulus!
+ * Jika koneksi lawan terputus di tengah lomba, slot lawan otomatis diganti Bot.
  * ========================================================================== */
 
 window.AbrizamMultiplayer = (function () {
-  let mode = 'none'; // none | webrtc-host | webrtc-client | ws
-  let pc = null;
-  let dc = null;
-  let ws = null;
+  const bcName = 'abrizam_lan_v1';
+  const deviceId = Math.random().toString(36).slice(2, 10);
+
+  let mode = 'none'; // none | native | bc
   let isHost = false;
   let connected = false;
   let roomCode = '';
   let peerInfo = null;
   let lastSendMs = 0;
 
+  let bc = null;
+  let bcHostTimer = null;
+  let bcRooms = {};
+  let bcExpiryTimer = null;
+  let bcPeerDeviceId = null;
+  let discoveredRooms = [];
+
   let callbacks = {
     onStatus: () => {},
+    onRooms: () => {},
     onStartRace: () => {},
     onPeerState: () => {},
     onPeerDisconnect: () => {},
   };
 
-  function encodeSdp(desc) {
-    try {
-      const compact = JSON.stringify({ type: desc.type, sdp: desc.sdp });
-      return btoa(unescape(encodeURIComponent(compact)));
-    } catch (_e) {
-      return '';
-    }
+  function hasNativeLan() {
+    return !!(window.AndroidLan && typeof window.AndroidLan.startScan === 'function');
   }
 
-  function decodeSdp(str) {
-    const clean = (str || '').trim();
-    const json = decodeURIComponent(escape(atob(clean)));
-    return JSON.parse(json);
+  function generateFourDigitCode() {
+    return String(1000 + Math.floor(Math.random() * 9000));
   }
 
-  function generateShortRoomCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let s = '';
-    for (let i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
-    return s;
+  function getLocalPlayerInfo() {
+    const save = window.AbrizamStorage.get();
+    const carId = save.activeCarId || 'hatchback';
+    return {
+      name: (save.playerName || 'Pembalap').trim().slice(0, 18),
+      carId,
+      color: (save.carColors && save.carColors[carId]) || '#0ea5e9',
+    };
   }
 
   function emitStatus(text, isOk) {
-    callbacks.onStatus(text, !!isOk, connected);
+    callbacks.onStatus(text, !!isOk, connected, roomCode);
   }
 
-  function waitIceComplete(peerConn, timeoutMs) {
-    return new Promise((resolve) => {
-      if (peerConn.iceGatheringState === 'complete') {
-        resolve();
-        return;
-      }
-      const timer = setTimeout(resolve, timeoutMs || 2800);
-      peerConn.addEventListener('icegatheringstatechange', () => {
-        if (peerConn.iceGatheringState === 'complete') {
-          clearTimeout(timer);
-          resolve();
-        }
-      });
-    });
-  }
-
-  function setupDataChannel(channel) {
-    dc = channel;
-    dc.onopen = () => {
-      connected = true;
-      emitStatus('Terhubung via Wi-Fi P2P! Siap mulai balapan.', true);
-      sendMessage({
-        type: 'hello',
-        player: {
-          name: window.AbrizamStorage.get().playerName || 'Pembalap',
-          carId: window.AbrizamStorage.get().activeCarId,
-          color: window.AbrizamStorage.get().carColors[window.AbrizamStorage.get().activeCarId] || '#0ea5e9',
-        },
-      });
-    };
-    dc.onmessage = (ev) => {
-      handleIncoming(ev.data);
-    };
-    dc.onclose = () => {
-      handleDisconnect('Koneksi lawan terputus — otomatis digantikan Bot.');
-    };
-    dc.onerror = () => {
-      handleDisconnect('Gangguan koneksi DataChannel.');
-    };
+  function emitRooms(list) {
+    discoveredRooms = Array.isArray(list) ? list : [];
+    callbacks.onRooms(discoveredRooms);
   }
 
   function handleDisconnect(reason) {
     const wasConnected = connected;
     connected = false;
+    bcPeerDeviceId = null;
     emitStatus(reason || 'Koneksi terputus.', false);
     if (wasConnected) {
       callbacks.onPeerDisconnect(reason);
@@ -115,7 +87,8 @@ window.AbrizamMultiplayer = (function () {
 
     if (msg.type === 'hello') {
       peerInfo = msg.player || { name: 'Lawan LAN', carId: 'sedan', color: '#0ea5e9' };
-      emitStatus(`Lawan bergabung: ${peerInfo.name} (${window.ABRIZAM_DATA.getCar(peerInfo.carId).name})`, true);
+      const carName = window.ABRIZAM_DATA.getCar(peerInfo.carId).name;
+      emitStatus(`Lawan bergabung: ${peerInfo.name} (${carName})`, true);
     } else if (msg.type === 'start') {
       callbacks.onStartRace(msg);
     } else if (msg.type === 'state') {
@@ -123,147 +96,231 @@ window.AbrizamMultiplayer = (function () {
     }
   }
 
+  function sendHello() {
+    sendMessage({ type: 'hello', player: getLocalPlayerInfo() });
+  }
+
   function sendMessage(obj) {
     const payload = JSON.stringify(obj);
-    if (dc && dc.readyState === 'open') {
-      dc.send(payload);
-      return true;
+    if (hasNativeLan() && mode === 'native' && connected) {
+      return !!window.AndroidLan.sendMessage(payload);
     }
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ room: roomCode, ...obj }));
+    if (bc && mode === 'bc' && connected) {
+      bc.postMessage({ kind: 'game', from: deviceId, to: bcPeerDeviceId, room: roomCode, payload: obj });
       return true;
     }
     return false;
   }
 
-  // --- HOST: Buat Offer WebRTC ringkas ---
-  async function createWebRTCHost(mapId, totalLaps) {
-    close();
-    if (!window.RTCPeerConnection) {
-      emitStatus('Perangkat ini tidak mendukung WebRTC. Gunakan mode WebSocket LAN.', false);
-      return '';
+  // Callback dari Kotlin LanMultiplayerBridge
+  function onNativeEvent(eventName, data) {
+    if (eventName === 'rooms') {
+      emitRooms(data || []);
+    } else if (eventName === 'status') {
+      if (data && data.code) roomCode = String(data.code);
+      emitStatus((data && data.text) || '', !!(data && data.ok));
+    } else if (eventName === 'connected') {
+      mode = 'native';
+      connected = true;
+      isHost = !!(data && data.isHost);
+      if (data && data.code) roomCode = String(data.code);
+      sendHello();
+      emitStatus(
+        isHost ? `Teman bergabung ke Room #${roomCode}! Siap mulai balapan.` : `Terhubung ke Room #${roomCode}! Menunggu Host mulai...`,
+        true
+      );
+    } else if (eventName === 'message') {
+      handleIncoming(data);
+    } else if (eventName === 'disconnected') {
+      handleDisconnect((data && data.reason) || 'Koneksi lawan terputus — digantikan Bot.');
     }
-    mode = 'webrtc-host';
-    isHost = true;
-    roomCode = generateShortRoomCode();
-    peerInfo = null;
+  }
 
-    // Tanpa server STUN eksternal (murni kandidat host lokal Wi-Fi LAN)
-    pc = new RTCPeerConnection({ iceServers: [] });
-    pc.onconnectionstatechange = () => {
-      if (pc && (pc.connectionState === 'disconnected' || pc.connectionState === 'failed')) {
-        handleDisconnect('Pemain lawan terputus — digantikan Bot.');
+  // --- BROADCAST CHANNEL FALLBACK (untuk 2 tab browser saat preview) ---
+  function ensureBroadcastChannel() {
+    if (bc || typeof BroadcastChannel === 'undefined') return bc;
+    bc = new BroadcastChannel(bcName);
+    bc.onmessage = (ev) => {
+      const m = ev.data;
+      if (!m || m.from === deviceId) return;
+
+      if (m.kind === 'discover' && isHost && !connected && mode === 'bc') {
+        broadcastBcBeacon();
+      } else if (m.kind === 'beacon') {
+        bcRooms[m.from] = {
+          code: m.code,
+          name: m.name,
+          mapId: m.mapId,
+          laps: m.laps,
+          carId: m.carId,
+          color: m.color,
+          hostIp: m.from,
+          port: 0,
+          lastSeenMs: Date.now(),
+        };
+        pushBcRooms();
+      } else if (m.kind === 'join' && isHost && !connected && mode === 'bc' && m.room === roomCode) {
+        bcPeerDeviceId = m.from;
+        connected = true;
+        clearInterval(bcHostTimer);
+        bcHostTimer = null;
+        bc.postMessage({ kind: 'join-ack', from: deviceId, to: m.from, room: roomCode });
+        sendHello();
+        emitStatus(`Teman bergabung ke Room #${roomCode}! Siap mulai.`, true);
+      } else if (m.kind === 'join-ack' && !isHost && m.to === deviceId && m.room === roomCode) {
+        mode = 'bc';
+        bcPeerDeviceId = m.from;
+        connected = true;
+        sendHello();
+        emitStatus(`Terhubung ke Room #${roomCode}! Menunggu Host mulai...`, true);
+      } else if (m.kind === 'game' && m.room === roomCode && (!m.to || m.to === deviceId)) {
+        handleIncoming(m.payload);
       }
     };
-
-    const channel = pc.createDataChannel('abrizam-lan', { ordered: false, maxRetransmits: 0 });
-    setupDataChannel(channel);
-
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    await waitIceComplete(pc, 2600);
-
-    emitStatus(`Room ${roomCode} siap (${mapId.toUpperCase()} • ${totalLaps} Lap). Kirim kode offer ke lawan.`, true);
-    return encodeSdp(pc.localDescription);
+    return bc;
   }
 
-  // --- HOST: Terima Answer dari Client ---
-  async function acceptWebRTCAnswer(answerCode) {
-    if (!pc || !isHost) {
-      emitStatus('Buat room terlebih dahulu.', false);
-      return false;
+  function pushBcRooms() {
+    const now = Date.now();
+    const list = [];
+    Object.keys(bcRooms).forEach((k) => {
+      if (now - bcRooms[k].lastSeenMs > 4000) delete bcRooms[k];
+      else list.push(bcRooms[k]);
+    });
+    emitRooms(list);
+  }
+
+  let currentBcBeacon = null;
+  function broadcastBcBeacon() {
+    if (!bc || !currentBcBeacon) return;
+    bc.postMessage({ kind: 'beacon', from: deviceId, ...currentBcBeacon });
+  }
+
+  // --- API UTAMA ---
+  function startDiscovery() {
+    if (hasNativeLan()) {
+      window.AndroidLan.startScan();
+      return;
     }
-    try {
-      const desc = decodeSdp(answerCode);
-      await pc.setRemoteDescription(new RTCSessionDescription(desc));
-      emitStatus('Menyelesaikan sambungan P2P...', true);
-      return true;
-    } catch (_e) {
-      emitStatus('Kode Answer tidak valid. Pastikan salin penuh.', false);
-      return false;
+    const ch = ensureBroadcastChannel();
+    if (!ch) return;
+    ch.postMessage({ kind: 'discover', from: deviceId });
+    if (!bcExpiryTimer) {
+      bcExpiryTimer = setInterval(pushBcRooms, 1500);
     }
   }
 
-  // --- CLIENT: Terima Offer dari Host & buat Answer ---
-  async function joinWebRTCOffer(offerCode) {
+  function stopDiscovery() {
+    if (hasNativeLan()) {
+      window.AndroidLan.stopScan();
+      return;
+    }
+    if (bcExpiryTimer) {
+      clearInterval(bcExpiryTimer);
+      bcExpiryTimer = null;
+    }
+  }
+
+  function createRoom(mapId, totalLaps) {
     close();
-    if (!window.RTCPeerConnection) {
-      emitStatus('Perangkat tidak mendukung WebRTC.', false);
+    const me = getLocalPlayerInfo();
+    roomCode = generateFourDigitCode();
+    isHost = true;
+    peerInfo = null;
+
+    if (hasNativeLan()) {
+      mode = 'native';
+      const ok = window.AndroidLan.hostRoom(roomCode, me.name, mapId, Number(totalLaps) || 3, me.carId, me.color);
+      if (!ok) return '';
+      return roomCode;
+    }
+
+    // Fallback browser 2-tab
+    const ch = ensureBroadcastChannel();
+    if (!ch) {
+      emitStatus('Buka di aplikasi Android pada Wi-Fi yang sama untuk Mabar otomatis.', false);
       return '';
     }
-    mode = 'webrtc-client';
+    mode = 'bc';
+    currentBcBeacon = {
+      code: roomCode,
+      name: me.name,
+      mapId,
+      laps: Number(totalLaps) || 3,
+      carId: me.carId,
+      color: me.color,
+    };
+    broadcastBcBeacon();
+    bcHostTimer = setInterval(broadcastBcBeacon, 900);
+    emitStatus(`Room #${roomCode} siap! Menunggu teman bergabung...`, true);
+    return roomCode;
+  }
+
+  function updateHostRoom(mapId, totalLaps) {
+    if (!isHost || connected) return;
+    const me = getLocalPlayerInfo();
+    if (hasNativeLan() && mode === 'native') {
+      window.AndroidLan.updateHostInfo(mapId, Number(totalLaps) || 3, me.name, me.carId, me.color);
+    } else if (mode === 'bc' && currentBcBeacon) {
+      currentBcBeacon.mapId = mapId;
+      currentBcBeacon.laps = Number(totalLaps) || 3;
+      currentBcBeacon.name = me.name;
+      currentBcBeacon.carId = me.carId;
+      currentBcBeacon.color = me.color;
+      broadcastBcBeacon();
+    }
+  }
+
+  function joinRoom(roomObj) {
+    if (!roomObj) return false;
+    close();
+    roomCode = String(roomObj.code || '').replace(/\D/g, '').slice(0, 4);
     isHost = false;
     peerInfo = null;
 
-    try {
-      const offerDesc = decodeSdp(offerCode);
-      pc = new RTCPeerConnection({ iceServers: [] });
-      pc.ondatachannel = (ev) => setupDataChannel(ev.channel);
-      pc.onconnectionstatechange = () => {
-        if (pc && (pc.connectionState === 'disconnected' || pc.connectionState === 'failed')) {
-          handleDisconnect('Koneksi ke Host terputus — digantikan Bot.');
-        }
-      };
-
-      await pc.setRemoteDescription(new RTCSessionDescription(offerDesc));
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      await waitIceComplete(pc, 2600);
-
-      emitStatus('Kode Answer dibuat! Kirim kembali ke Host untuk tersambung.', true);
-      return encodeSdp(pc.localDescription);
-    } catch (_e) {
-      emitStatus('Kode Offer tidak valid. Periksa kembali kode dari Host.', false);
-      return '';
-    }
-  }
-
-  // --- OPSIONAL: Koneksi WebSocket LAN Relay ---
-  function connectWebSocket(url, customRoom, asHost) {
-    close();
-    const cleanUrl = (url || '').trim();
-    if (!cleanUrl.startsWith('ws://') && !cleanUrl.startsWith('wss://')) {
-      emitStatus('URL relay harus diawali ws:// atau wss:// (contoh: ws://192.168.1.10:8080)', false);
-      return false;
-    }
-    mode = 'ws';
-    isHost = !!asHost;
-    roomCode = (customRoom || '').trim().toUpperCase() || generateShortRoomCode();
-    emitStatus(`Menghubungkan ke ${cleanUrl} (Room ${roomCode})...`, false);
-
-    try {
-      ws = new WebSocket(cleanUrl);
-    } catch (_e) {
-      emitStatus('Gagal membuka koneksi WebSocket LAN.', false);
-      return false;
+    if (hasNativeLan()) {
+      mode = 'native';
+      window.AndroidLan.joinRoomByIp(roomObj.hostIp, Number(roomObj.port) || 45679, roomCode);
+      return true;
     }
 
-    ws.onopen = () => {
-      connected = true;
-      sendMessage({
-        type: 'hello',
-        player: {
-          name: window.AbrizamStorage.get().playerName || 'Pembalap',
-          carId: window.AbrizamStorage.get().activeCarId,
-          color: window.AbrizamStorage.get().carColors[window.AbrizamStorage.get().activeCarId] || '#0ea5e9',
-        },
-      });
-      emitStatus(`Terhubung ke Relay LAN • Room ${roomCode}`, true);
-    };
-    ws.onmessage = (ev) => handleIncoming(ev.data);
-    ws.onerror = () => handleDisconnect('Tidak dapat menjangkau server relay LAN.');
-    ws.onclose = () => handleDisconnect('Koneksi relay LAN ditutup.');
+    const ch = ensureBroadcastChannel();
+    if (!ch) return false;
+    mode = 'bc';
+    ch.postMessage({ kind: 'join', from: deviceId, room: roomCode });
+    emitStatus(`Menghubungkan ke Room #${roomCode}...`, true);
     return true;
   }
 
-  // Host memulai balapan & menyinkronkan mapId, totalLaps, serta seed mulai
+  function joinByCode(codeInput) {
+    const clean = String(codeInput || '').replace(/\D/g, '').slice(0, 4);
+    if (clean.length !== 4) {
+      emitStatus('Masukkan tepat 4 angka kode room.', false);
+      return false;
+    }
+    const found = discoveredRooms.find((r) => String(r.code) === clean);
+    if (found) {
+      return joinRoom(found);
+    }
+
+    close();
+    roomCode = clean;
+    isHost = false;
+    peerInfo = null;
+
+    if (hasNativeLan()) {
+      mode = 'native';
+      window.AndroidLan.joinByCode(clean);
+      return true;
+    }
+
+    emitStatus(`Room #${clean} tidak ditemukan. Pastikan Host sudah buat room.`, false);
+    return false;
+  }
+
   function sendStartRace(mapId, totalLaps, botCount, botDifficulty) {
     const seed = Math.floor(Math.random() * 999999);
-    const localPlayer = {
-      name: window.AbrizamStorage.get().playerName || 'Host',
-      carId: window.AbrizamStorage.get().activeCarId,
-      color: window.AbrizamStorage.get().carColors[window.AbrizamStorage.get().activeCarId] || '#ef4444',
-    };
+    const localPlayer = getLocalPlayerInfo();
     const msg = {
       type: 'start',
       mapId,
@@ -278,7 +335,6 @@ window.AbrizamMultiplayer = (function () {
     return msg;
   }
 
-  // Kirim telemetri posisi lokal secara hemat bandwidth (~15 Hz)
   function sendLocalState(racer, nowMs) {
     if (!connected) return;
     if (nowMs - lastSendMs < 65) return;
@@ -302,29 +358,29 @@ window.AbrizamMultiplayer = (function () {
 
   function close() {
     connected = false;
+    isHost = false;
     peerInfo = null;
-    if (dc) {
-      try { dc.close(); } catch (_e) {}
-      dc = null;
+    bcPeerDeviceId = null;
+    currentBcBeacon = null;
+    if (bcHostTimer) {
+      clearInterval(bcHostTimer);
+      bcHostTimer = null;
     }
-    if (pc) {
-      try { pc.close(); } catch (_e) {}
-      pc = null;
-    }
-    if (ws) {
-      try { ws.close(); } catch (_e) {}
-      ws = null;
+    if (hasNativeLan()) {
+      window.AndroidLan.closeRoom();
     }
     mode = 'none';
-    isHost = false;
   }
 
   return {
     setCallbacks(cb) { callbacks = { ...callbacks, ...cb }; },
-    createWebRTCHost,
-    acceptWebRTCAnswer,
-    joinWebRTCOffer,
-    connectWebSocket,
+    onNativeEvent,
+    startDiscovery,
+    stopDiscovery,
+    createRoom,
+    updateHostRoom,
+    joinRoom,
+    joinByCode,
     sendStartRace,
     sendLocalState,
     close,

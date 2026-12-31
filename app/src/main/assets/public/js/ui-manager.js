@@ -369,11 +369,56 @@ window.AbrizamUI = (function () {
     document.getElementById('map-best-total').textContent = rec && rec.bestTotalMs ? formatTime(rec.bestTotalMs) : '--:--.--';
   }
 
-  // --- MABAR WI-FI (LAN) ---
+  // --- MABAR WI-FI (LAN OTOMATIS) ---
+  function renderDiscoveredRooms(rooms) {
+    const listEl = document.getElementById('lan-room-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    if (!Array.isArray(rooms) || rooms.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'lan-empty';
+      empty.textContent = 'Belum ada room di Wi-Fi ini. Tekan "Buat Room Baru" di HP Player 1.';
+      listEl.appendChild(empty);
+      return;
+    }
+
+    rooms.forEach((r) => {
+      const card = document.createElement('div');
+      card.className = 'lan-room-card';
+
+      const meta = document.createElement('div');
+      meta.className = 'lan-room-meta';
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'lan-room-name';
+      nameEl.textContent = r.name || 'Player 1';
+
+      const subEl = document.createElement('div');
+      subEl.className = 'lan-room-sub';
+      const mapName = window.ABRIZAM_DATA.getMap(r.mapId).name;
+      subEl.textContent = `#${r.code} • ${mapName} • ${r.laps} Lap`;
+
+      meta.appendChild(nameEl);
+      meta.appendChild(subEl);
+
+      const joinBtn = document.createElement('button');
+      joinBtn.className = 'btn btn-sm btn-cyan';
+      joinBtn.textContent = 'Gabung';
+      joinBtn.onclick = () => {
+        window.AbrizamAudio.playClick();
+        window.AbrizamMultiplayer.joinRoom(r);
+      };
+
+      card.appendChild(meta);
+      card.appendChild(joinBtn);
+      listEl.appendChild(card);
+    });
+  }
+
   function openMultiplayer() {
     showModal('modal-lan');
     const save = window.AbrizamStorage.get();
-    document.getElementById('lan-name').value = save.playerName || 'Pembalap';
 
     const lapSel = document.getElementById('lan-laps');
     lapSel.innerHTML = '';
@@ -397,14 +442,34 @@ window.AbrizamUI = (function () {
       mapSel.appendChild(o);
     });
 
+    const codeBox = document.getElementById('lan-host-code-box');
+    const codeText = document.getElementById('lan-host-code');
+    const startBtn = document.getElementById('btn-lan-start');
+    const activeCode = window.AbrizamMultiplayer.getRoomCode();
+    if (window.AbrizamMultiplayer.isHost() && activeCode) {
+      codeBox.classList.remove('hidden');
+      codeText.textContent = activeCode;
+    } else {
+      codeBox.classList.add('hidden');
+      codeText.textContent = '----';
+    }
+    startBtn.disabled = !(window.AbrizamMultiplayer.isConnected() && window.AbrizamMultiplayer.isHost());
+    document.getElementById('lan-code-input').value = '';
+
     window.AbrizamMultiplayer.setCallbacks({
-      onStatus: (text, isOk, isConnected) => {
+      onStatus: (text, isOk, isConnected, code) => {
         const el = document.getElementById('lan-status');
         el.textContent = text;
         el.className = 'lan-status ' + (isConnected ? 'ok' : (isOk ? 'info' : 'warn'));
-        document.getElementById('btn-lan-start').disabled = !(isConnected && window.AbrizamMultiplayer.isHost());
+        if (window.AbrizamMultiplayer.isHost() && code) {
+          codeBox.classList.remove('hidden');
+          codeText.textContent = code;
+        }
+        startBtn.disabled = !(isConnected && window.AbrizamMultiplayer.isHost());
       },
+      onRooms: renderDiscoveredRooms,
       onStartRace: (msg) => {
+        window.AbrizamMultiplayer.stopDiscovery();
         hideAllModals();
         setHudVisible(true);
         refreshCameraChip();
@@ -412,13 +477,16 @@ window.AbrizamUI = (function () {
           mapId: msg.mapId,
           totalLaps: msg.totalLaps,
           botCount: msg.botCount || 2,
-          botDifficulty: msg.botDifficulty || 'menengah',
+          botDifficulty: msg.botDifficulty || 'santai',
           multiplayer: true,
           isHost: false,
           peerPlayer: msg.hostPlayer,
         });
       },
     });
+
+    renderDiscoveredRooms([]);
+    window.AbrizamMultiplayer.startDiscovery();
   }
 
   // --- PENGATURAN AUDIO ---
@@ -550,49 +618,54 @@ window.AbrizamUI = (function () {
       launchSingleRace();
     };
 
-    // Mabar Wi-Fi LAN
-    document.getElementById('btn-lan-back').onclick = () => { window.AbrizamAudio.playClick(); openMainMenu(); };
-    document.getElementById('lan-name').onchange = (e) => {
-      window.AbrizamStorage.get().playerName = (e.target.value || 'Pembalap').trim().slice(0, 18);
-      window.AbrizamStorage.save();
+    // Mabar Wi-Fi LAN Otomatis
+    document.getElementById('btn-lan-back').onclick = () => {
+      window.AbrizamAudio.playClick();
+      window.AbrizamMultiplayer.stopDiscovery();
+      if (!window.AbrizamMultiplayer.isConnected()) {
+        window.AbrizamMultiplayer.close();
+      }
+      openMainMenu();
     };
-    document.getElementById('btn-lan-host').onclick = async () => {
+    document.getElementById('lan-map').onchange = () => {
+      const mapId = document.getElementById('lan-map').value;
+      const laps = Number(document.getElementById('lan-laps').value);
+      window.AbrizamMultiplayer.updateHostRoom(mapId, laps);
+    };
+    document.getElementById('lan-laps').onchange = () => {
+      const mapId = document.getElementById('lan-map').value;
+      const laps = Number(document.getElementById('lan-laps').value);
+      window.AbrizamMultiplayer.updateHostRoom(mapId, laps);
+    };
+    document.getElementById('btn-lan-host').onclick = () => {
       window.AbrizamAudio.playClick();
       const mapId = document.getElementById('lan-map').value;
       const laps = Number(document.getElementById('lan-laps').value);
-      document.getElementById('lan-code-out').value = 'Membuat kode room...';
-      const code = await window.AbrizamMultiplayer.createWebRTCHost(mapId, laps);
-      document.getElementById('lan-code-out').value = code;
+      const code = window.AbrizamMultiplayer.createRoom(mapId, laps);
+      if (code) {
+        document.getElementById('lan-host-code-box').classList.remove('hidden');
+        document.getElementById('lan-host-code').textContent = code;
+      }
     };
-    document.getElementById('btn-lan-join').onclick = async () => {
+    document.getElementById('btn-lan-refresh').onclick = () => {
       window.AbrizamAudio.playClick();
-      const input = document.getElementById('lan-code-in').value;
-      if (!input.trim()) { showToast('Tempel kode Offer dari Host terlebih dahulu.'); return; }
-      const answer = await window.AbrizamMultiplayer.joinWebRTCOffer(input);
-      if (answer) document.getElementById('lan-code-out').value = answer;
+      window.AbrizamMultiplayer.startDiscovery();
+      showToast('Memindai room di Wi-Fi...');
     };
-    document.getElementById('btn-lan-accept').onclick = () => {
+    document.getElementById('btn-lan-join-code').onclick = () => {
       window.AbrizamAudio.playClick();
-      const ans = document.getElementById('lan-code-in').value;
-      window.AbrizamMultiplayer.acceptWebRTCAnswer(ans);
+      const code = document.getElementById('lan-code-input').value;
+      window.AbrizamMultiplayer.joinByCode(code);
     };
-    document.getElementById('btn-lan-copy').onclick = () => {
-      const text = document.getElementById('lan-code-out').value;
-      if (!text) return;
-      if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
-      showToast('Kode room disalin!');
-    };
-    document.getElementById('btn-lan-ws').onclick = () => {
-      window.AbrizamAudio.playClick();
-      const url = document.getElementById('lan-ws-url').value;
-      const room = document.getElementById('lan-ws-room').value;
-      window.AbrizamMultiplayer.connectWebSocket(url, room, true);
+    document.getElementById('lan-code-input').oninput = (e) => {
+      e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
     };
     document.getElementById('btn-lan-start').onclick = () => {
       window.AbrizamAudio.playClick();
+      window.AbrizamMultiplayer.stopDiscovery();
       const mapId = document.getElementById('lan-map').value;
       const totalLaps = Number(document.getElementById('lan-laps').value);
-      const msg = window.AbrizamMultiplayer.sendStartRace(mapId, totalLaps, 2, 'menengah');
+      const msg = window.AbrizamMultiplayer.sendStartRace(mapId, totalLaps, 2, 'santai');
       hideAllModals();
       setHudVisible(true);
       refreshCameraChip();

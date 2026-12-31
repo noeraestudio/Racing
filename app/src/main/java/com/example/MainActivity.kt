@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
   private var tiltSensor: Sensor? = null
   private var displayManager: DisplayManager? = null
   private var activeWebView: WebView? = null
+  private var lanBridge: LanMultiplayerBridge? = null
   private var lastPushMs: Long = 0L
   private var smoothTilt: Float = 0f
 
@@ -76,6 +77,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
       DisposableEffect(webView) {
         activeWebView = webView
         onDispose {
+          lanBridge?.shutdown()
+          lanBridge = null
           activeWebView = null
           webView.stopLoading()
           webView.destroy()
@@ -191,6 +194,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
       webChromeClient = WebChromeClient()
       webViewClient = LocalAssetWebViewClient(appContext)
+      val bridge = LanMultiplayerBridge(appContext, this)
+      lanBridge = bridge
+      addJavascriptInterface(bridge, "AndroidLan")
     }
   }
 
