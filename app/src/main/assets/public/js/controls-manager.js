@@ -159,8 +159,8 @@ window.AbrizamControls = (function () {
     root.style.setProperty('--joy-scale', String(jScale));
     root.style.setProperty('--btn-scale', String(bScale));
 
-    // Posisi kustom hasil drag (persen layar)
-    const keysMap = ['steer', 'gas', 'brake', 'drift', 'nitro', 'reset'];
+    // Posisi kustom hasil drag (persen layar; tombol GAS selalu fixed)
+    const keysMap = ['steer', 'brake', 'drift', 'nitro', 'reset'];
     keysMap.forEach((key) => {
       const el = document.querySelector(`[data-ctrl="${key}"]`);
       if (!el) return;
@@ -195,25 +195,38 @@ window.AbrizamControls = (function () {
   function bindHoldButton(id, onDown, onUp) {
     const el = document.getElementById(id);
     if (!el) return;
+    const isFixed = el.classList.contains('ctrl-fixed');
+    const activePointers = new Set();
     const down = (e) => {
       if (editMode) return;
       e.preventDefault();
+      if (e.pointerId !== undefined) activePointers.add(e.pointerId);
       el.classList.add('pressed');
-      if (el.setPointerCapture && e.pointerId !== undefined) {
+      if (!isFixed && el.setPointerCapture && e.pointerId !== undefined) {
         try { el.setPointerCapture(e.pointerId); } catch (_err) {}
       }
       onDown();
     };
     const up = (e) => {
       if (editMode) return;
-      if (e) e.preventDefault();
+      if (e) {
+        e.preventDefault();
+        if (e.pointerId !== undefined) activePointers.delete(e.pointerId);
+      } else {
+        activePointers.clear();
+      }
+      if (activePointers.size > 0) return;
       el.classList.remove('pressed');
       onUp();
     };
     el.addEventListener('pointerdown', down, { passive: false });
     el.addEventListener('pointerup', up, { passive: false });
     el.addEventListener('pointercancel', up, { passive: false });
-    el.addEventListener('pointerleave', up, { passive: false });
+    el.addEventListener('pointerleave', (e) => {
+      if (isFixed) up(e);
+    }, { passive: false });
+    el.addEventListener('touchend', () => up(null), { passive: true });
+    el.addEventListener('touchcancel', () => up(null), { passive: true });
   }
 
   function bindJoystick() {
@@ -263,6 +276,7 @@ window.AbrizamControls = (function () {
   function bindDragPositions() {
     const draggables = document.querySelectorAll('[data-ctrl]');
     draggables.forEach((el) => {
+      if (el.dataset.ctrl === 'gas' || el.classList.contains('ctrl-fixed')) return;
       el.addEventListener('pointerdown', (e) => {
         if (!editMode) return;
         e.preventDefault();

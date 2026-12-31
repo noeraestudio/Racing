@@ -72,7 +72,7 @@
     <button id="btn-ctrl-drift" class="ctrl-anchor ctrl-drift t-btn t-drift" data-ctrl="drift">DRIFT</button>
     <button id="btn-ctrl-nitro" class="ctrl-anchor ctrl-nitro t-btn t-nitro" data-ctrl="nitro">NITRO</button>
     <button id="btn-ctrl-brake" class="ctrl-anchor ctrl-brake t-btn t-brake" data-ctrl="brake">REM</button>
-    <button id="btn-ctrl-gas" class="ctrl-anchor ctrl-gas t-btn t-gas" data-ctrl="gas">GAS</button>
+    <button id="btn-ctrl-gas" class="ctrl-anchor ctrl-gas ctrl-fixed t-btn t-gas" aria-label="Gas">GAS</button>
   </div>
 
   <!-- ==================== PEMUTAR REPLAY ==================== -->
@@ -119,90 +119,107 @@
   <!-- ==================== POPUP MENU UTAMA ==================== -->
   <div id="modal-menu" class="modal-overlay">
     <div class="modal-card menu-card">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-        <button id="btn-menu-edit-profile" class="profile-chip" title="Ubah Nama Profil">👤 <span id="menu-profile-name">Pembalap</span> ✎</button>
-        <span class="coin-pill">🪙 <span class="js-coins">3.500</span></span>
-      </div>
-      <div>
+      <div class="menu-title-wrap">
         <h1 class="brand-title">ABRIZAM RACING</h1>
-        <p class="brand-sub">Sponsor Resmi: <strong>Noerae Studio</strong> • 4 Map • 8 Bot AI</p>
       </div>
-      <div class="menu-grid">
-        <button id="btn-menu-play" class="btn btn-lg btn-primary span-2">🏁 MULAI BALAPAN</button>
-        <button id="btn-menu-garage" class="btn btn-cyan">🚗 Garasi &amp; Upgrade</button>
-        <button id="btn-menu-lan" class="btn btn-amber">📶 Mabar Wi-Fi (LAN)</button>
-        <button id="btn-menu-controls" class="btn btn-outline">🎮 Kontrol &amp; Giroskop</button>
-        <button id="btn-menu-audio" class="btn btn-outline">🔊 Audio &amp; Musik</button>
+      <div class="menu-stack">
+        <button id="btn-menu-play" class="btn btn-lg btn-primary">Start Game</button>
+        <button id="btn-menu-garage" class="btn btn-lg btn-cyan">Garasi</button>
+        <button id="btn-menu-lan" class="btn btn-lg btn-amber">Mabar</button>
+        <button id="btn-menu-option" class="btn btn-lg btn-outline">Option</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POPUP OPTION ==================== -->
+  <div id="modal-option" class="modal-overlay hidden">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2 class="modal-title">Option</h2>
+        <button id="btn-option-close" class="btn btn-sm btn-outline">← Kembali</button>
+      </div>
+      <div class="menu-stack">
+        <button id="btn-option-audio" class="btn btn-lg btn-outline">🔊 Setting Suara</button>
+        <button id="btn-option-controls" class="btn btn-lg btn-cyan">🎮 Setting Joystick</button>
+        <button id="btn-option-profile" class="btn btn-outline">👤 Profil: <span id="menu-profile-name">Pembalap</span> ✎</button>
+      </div>
+      <div style="text-align:center; font-size:0.72rem; color:var(--muted);">
+        Sponsor Resmi: <strong>Noerae Studio</strong>
       </div>
     </div>
   </div>
 
   <!-- ==================== POPUP GARASI 3D ==================== -->
   <div id="modal-garage" class="modal-overlay transparent-bg hidden">
+    <!-- Atas: Kembali + Warna di tengah atas + Koin -->
     <div class="garage-top-bar">
       <button id="btn-garage-back" class="btn btn-sm btn-outline">← Kembali</button>
-      <div class="coin-pill">🪙 <span class="js-coins">2.500</span></div>
-    </div>
-    <div class="garage-dock">
-      <div style="display:flex; flex-direction:column; gap:8px; justify-content:center;">
-        <div class="car-nav">
-          <button id="btn-garage-prev" class="btn btn-sm btn-outline">◀</button>
-          <div class="car-name-wrap">
-            <div id="garage-car-name" class="car-name">Hatchback</div>
-            <div id="garage-car-tagline" class="car-tagline">Lincah &amp; hemat</div>
-            <div style="font-size:0.74rem; color:#67e8f9; font-weight:800; margin-top:2px;">Top Speed: <span id="garage-topspeed">195 KM/J</span></div>
-          </div>
-          <button id="btn-garage-next" class="btn btn-sm btn-outline">▶</button>
-        </div>
+      <div class="garage-color-panel">
         <div id="garage-colors" class="color-row"></div>
-        <button id="btn-garage-action" class="btn btn-success">✓ Mobil Aktif</button>
       </div>
-      <div id="garage-upgrades" class="upgrade-list"></div>
+      <div class="coin-pill">🪙 <span class="js-coins">2.800</span></div>
+    </div>
+
+    <!-- Kiri: Daftar mobil dari atas ke bawah -->
+    <aside id="garage-car-list" class="garage-side-list" aria-label="Daftar Mobil"></aside>
+
+    <!-- Bawah: Info singkat + tombol Beli/Pilih + Upgrade sejajar horizontal -->
+    <div class="garage-bottom-dock">
+      <div class="garage-bottom-head">
+        <div class="garage-car-meta">
+          <strong id="garage-car-name">Hatchback</strong>
+          <span id="garage-car-tagline" class="garage-car-tag">Lincah &amp; mudah dikendalikan</span>
+          <span class="garage-speed-pill">Top: <b id="garage-topspeed">168 KM/J</b></span>
+        </div>
+        <button id="btn-garage-action" class="btn btn-sm btn-success">✓ Aktif</button>
+      </div>
+      <div id="garage-upgrades" class="upgrade-row-grid"></div>
     </div>
   </div>
 
-  <!-- ==================== POPUP PILIH MAP & JUMLAH LAP ==================== -->
+  <!-- ==================== POPUP START GAME / PILIH SIRKUIT ==================== -->
   <div id="modal-maps" class="modal-overlay hidden">
     <div class="modal-card wide">
       <div class="modal-header">
-        <h2 class="modal-title">Pilih Map &amp; Persiapan Balap</h2>
+        <div>
+          <h2 class="modal-title">Pilih Sirkuit</h2>
+          <div class="modal-sub-hint">Geser ke samping untuk melihat semua sirkuit • <span id="maps-active-car">Mobil: Hatchback</span></div>
+        </div>
         <button id="btn-maps-back" class="btn btn-sm btn-outline">← Kembali</button>
       </div>
-      <div id="map-grid" class="map-grid"></div>
-      <div>
-        <div class="field-label"><span>Pilih Mobil (GRATIS)</span></div>
-        <div id="pre-car-chips" class="chip-row"></div>
-      </div>
-      <div>
-        <div class="field-label"><span>Jumlah Lap</span></div>
-        <div id="lap-chips" class="chip-row"></div>
-      </div>
-      <div class="row-2">
+      <div id="map-carousel" class="map-carousel" aria-label="Daftar Sirkuit"></div>
+      <div class="maps-controls-row">
         <div>
-          <label class="field-label" for="sel-bot-count">Jumlah Bot AI (Maks 8)</label>
-          <select id="sel-bot-count" class="field-select">
-            <option value="1">1 Bot</option>
-            <option value="2">2 Bot</option>
-            <option value="3">3 Bot</option>
-            <option value="4">4 Bot</option>
-            <option value="5">5 Bot</option>
-            <option value="6">6 Bot</option>
-            <option value="7">7 Bot</option>
-            <option value="8" selected>8 Bot (Rame!)</option>
-          </select>
+          <div class="field-label"><span>Jumlah Lap</span></div>
+          <div id="lap-chips" class="chip-row"></div>
         </div>
-        <div>
-          <label class="field-label" for="sel-bot-diff">Level Bot</label>
-          <select id="sel-bot-diff" class="field-select">
-            <option value="santai">Santai</option>
-            <option value="menengah" selected>Menengah</option>
-            <option value="ngebut">Ngebut</option>
-          </select>
+        <div class="row-2" style="gap:8px;">
+          <div>
+            <label class="field-label" for="sel-bot-count">Bot AI</label>
+            <select id="sel-bot-count" class="field-select">
+              <option value="1">1 Bot</option>
+              <option value="2">2 Bot</option>
+              <option value="3">3 Bot</option>
+              <option value="4">4 Bot</option>
+              <option value="5">5 Bot</option>
+              <option value="6">6 Bot</option>
+              <option value="7">7 Bot</option>
+              <option value="8" selected>8 Bot</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="sel-bot-diff">Level Bot</label>
+            <select id="sel-bot-diff" class="field-select">
+              <option value="santai" selected>Santai</option>
+              <option value="menengah">Menengah</option>
+              <option value="ngebut">Ngebut</option>
+            </select>
+          </div>
         </div>
       </div>
       <div class="record-strip">
-        <span>Rekor Lap Tercepat: <strong id="map-best-lap">--:--.--</strong></span>
-        <span>Total Waktu Terbaik: <strong id="map-best-total">--:--.--</strong></span>
+        <span>Rekor Lap: <strong id="map-best-lap">--:--.--</strong></span>
+        <span>Total Terbaik: <strong id="map-best-total">--:--.--</strong></span>
       </div>
       <button id="btn-maps-start" class="btn btn-lg btn-primary">🏁 GAS BALAP SEKARANG</button>
     </div>
@@ -294,8 +311,10 @@
         <div>
           <label class="field-label" for="sel-cam-mode">Mode Kamera</label>
           <select id="sel-cam-mode" class="field-select">
-            <option value="chase">Belakang (Chase)</option>
-            <option value="hood">Kap Mesin (Hood)</option>
+            <option value="close">Belakang Dekat</option>
+            <option value="chase">Belakang (Normal)</option>
+            <option value="topdown">Dari Atas</option>
+            <option value="hood">Kap Mesin</option>
             <option value="cockpit">Kokpit / Dashboard</option>
             <option value="cinematic">Sinematik (Drone)</option>
           </select>
@@ -405,6 +424,7 @@
         <div class="coin-pill">🪙 <span class="js-coins">2.500</span></div>
       </div>
       <div id="res-record-badge" class="record-badge hidden">REKOR BARU!</div>
+      <div id="res-unlock-banner" class="unlock-banner hidden">🎉 SIRKUIT BARU TERBUKA: GRAND PRIX!</div>
       <div class="res-metrics">
         <div class="metric-box"><span>Total Waktu</span><strong id="res-time">00:00.00</strong></div>
         <div class="metric-box"><span>Lap Tercepat</span><strong id="res-best-lap">00:00.00</strong></div>

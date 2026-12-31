@@ -1,19 +1,19 @@
 /* ============================================================================
- * DATA MOBIL, UPGRADE & 4 MAP BALAPAN — ABRIZAM RACING
+ * DATA MOBIL, UPGRADE & 5 MAP BALAPAN — ABRIZAM RACING
  * ============================================================================
- * Seluruh parameter mobil 3D, harga upgrade bertingkat, dan layout waypoint
- * 4 map (Sirkuit, Hutan, Kota, Kampung) didefinisikan secara terpusat di sini.
+ * Kecepatan & kesulitan AI sudah diseimbangkan agar kontrol nyaman, tidak
+ * mudah menabrak dinding, dan mode Santai ramah untuk pemain baru.
  * ========================================================================== */
 
 window.ABRIZAM_DATA = (function () {
-  // Pilihan jumlah lap yang tersedia di menu Pilih Map & Buat Room Mabar
+  // Pilihan jumlah lap yang tersedia di menu Start Game & Buat Room Mabar
   const LAP_OPTIONS = [1, 2, 3, 5, 7, 10];
 
-  // Level kesulitan AI Bot
+  // Level kesulitan AI Bot (diperlambat drastis agar tidak terlalu cepat di mode mudah)
   const BOT_DIFFICULTIES = {
-    santai: { label: 'Santai', speedMult: 0.78, steerGain: 0.85, nitroChance: 0.12, rubberBand: 0.04 },
-    menengah: { label: 'Menengah', speedMult: 0.92, steerGain: 0.98, nitroChance: 0.28, rubberBand: 0.07 },
-    ngebut: { label: 'Ngebut', speedMult: 1.04, steerGain: 1.12, nitroChance: 0.45, rubberBand: 0.09 },
+    santai: { label: 'Santai', speedMult: 0.56, steerGain: 0.85, nitroChance: 0.03, rubberBand: 0.02 },
+    menengah: { label: 'Menengah', speedMult: 0.70, steerGain: 0.96, nitroChance: 0.12, rubberBand: 0.04 },
+    ngebut: { label: 'Ngebut', speedMult: 0.84, steerGain: 1.08, nitroChance: 0.24, rubberBand: 0.06 },
   };
 
   // Nama bot bergaya Indonesia (cukup untuk 8 bot sekaligus + cadangan)
@@ -35,7 +35,7 @@ window.ABRIZAM_DATA = (function () {
   const UPGRADE_META = [
     {
       key: 'engine',
-      label: 'Mesin / Top Speed',
+      label: 'Mesin',
       shortLabel: 'Mesin',
       maxLevel: 5,
       costs: [450, 850, 1400, 2200, 3200],
@@ -43,7 +43,7 @@ window.ABRIZAM_DATA = (function () {
     },
     {
       key: 'nitro',
-      label: 'Nitro / Turbo',
+      label: 'Nitro',
       shortLabel: 'Nitro',
       maxLevel: 5,
       costs: [400, 750, 1250, 1900, 2800],
@@ -51,7 +51,7 @@ window.ABRIZAM_DATA = (function () {
     },
     {
       key: 'grip',
-      label: 'Cengkeraman Ban',
+      label: 'Grip',
       shortLabel: 'Grip',
       maxLevel: 5,
       costs: [380, 720, 1200, 1850, 2700],
@@ -59,7 +59,7 @@ window.ABRIZAM_DATA = (function () {
     },
     {
       key: 'brake',
-      label: 'Rem & Kontrol',
+      label: 'Rem',
       shortLabel: 'Rem',
       maxLevel: 5,
       costs: [350, 680, 1100, 1700, 2500],
@@ -67,94 +67,109 @@ window.ABRIZAM_DATA = (function () {
     },
   ];
 
-  // 5 Mobil 3D procedural berbeda
+  // 6 Mobil 3D procedural (Hatchback terbuka awal; lainnya terkunci & bisa dibeli di Garasi)
   const CARS = [
     {
       id: 'hatchback',
       name: 'Hatchback',
-      tagline: 'Lincah & hemat untuk tikungan sempit',
+      tagline: 'Lincah & mudah dikendalikan',
       price: 0,
       defaultColor: '#ef4444',
-      // Statistik dasar (skala fisika internal)
       base: {
-        topSpeed: 54,     // ~195 km/jam display
-        accel: 30,
-        nitroPower: 22,
+        topSpeed: 40,
+        accel: 22,
+        nitroPower: 16,
         nitroCap: 100,
-        grip: 1.0,
-        brake: 42,
-        handling: 2.35,
+        grip: 1.24,
+        brake: 38,
+        handling: 2.05,
       },
-      // Rasio ukuran visual 3D
       dims: { width: 1.9, length: 3.9, height: 1.38 },
     },
     {
       id: 'sedan',
       name: 'Sedan Sport',
-      tagline: 'Stabil di kecepatan tinggi dengan spoiler belakang',
-      price: 2200,
+      tagline: 'Stabil di tikungan & lurus',
+      price: 1800,
       defaultColor: '#0ea5e9',
       base: {
-        topSpeed: 60,     // ~218 km/jam
-        accel: 34,
-        nitroPower: 25,
+        topSpeed: 44,
+        accel: 24,
+        nitroPower: 18,
         nitroCap: 105,
-        grip: 1.08,
-        brake: 46,
-        handling: 2.42,
+        grip: 1.30,
+        brake: 42,
+        handling: 2.12,
       },
       dims: { width: 1.98, length: 4.45, height: 1.28 },
     },
     {
       id: 'suv',
       name: 'SUV Off-Road',
-      tagline: 'Tangguh di jalur hutan, kampung & tanjakan',
-      price: 3600,
+      tagline: 'Tangguh di jalur hutan & kampung',
+      price: 2900,
       defaultColor: '#22c55e',
       base: {
-        topSpeed: 58,     // ~210 km/jam
-        accel: 36,
-        nitroPower: 26,
+        topSpeed: 43,
+        accel: 25,
+        nitroPower: 19,
         nitroCap: 115,
-        grip: 1.22,
-        brake: 44,
-        handling: 2.28,
+        grip: 1.44,
+        brake: 41,
+        handling: 2.02,
       },
       dims: { width: 2.15, length: 4.5, height: 1.68 },
     },
     {
       id: 'pickup',
       name: 'Pickup Drift',
-      tagline: 'Torsi buas, mudah drift & isi ulang nitro cepat',
-      price: 4900,
+      tagline: 'Torsi mantap & isi nitro cepat',
+      price: 4200,
       defaultColor: '#a855f7',
       base: {
-        topSpeed: 63,     // ~228 km/jam
-        accel: 39,
-        nitroPower: 29,
+        topSpeed: 46,
+        accel: 27,
+        nitroPower: 21,
         nitroCap: 120,
-        grip: 0.96,
-        brake: 48,
-        handling: 2.55,
+        grip: 1.20,
+        brake: 44,
+        handling: 2.2,
       },
       dims: { width: 2.12, length: 4.75, height: 1.52 },
     },
     {
       id: 'supercar',
       name: 'Supercar',
-      tagline: 'Paling kencang dengan aerodinamika balap murni',
-      price: 7800,
+      tagline: 'Cepat & sangat presisi',
+      price: 6200,
       defaultColor: '#f59e0b',
       base: {
-        topSpeed: 71,     // ~258 km/jam
-        accel: 45,
-        nitroPower: 34,
+        topSpeed: 51,
+        accel: 31,
+        nitroPower: 24,
         nitroCap: 130,
-        grip: 1.26,
-        brake: 56,
-        handling: 2.68,
+        grip: 1.48,
+        brake: 50,
+        handling: 2.32,
       },
       dims: { width: 2.08, length: 4.6, height: 1.08 },
+    },
+    {
+      id: 'hypercar',
+      name: 'Hypercar GT',
+      tagline: 'Koleksi puncak, aerodinamika ekstrem',
+      price: 9500,
+      defaultColor: '#ec4899',
+      base: {
+        topSpeed: 55,
+        accel: 34,
+        nitroPower: 27,
+        nitroCap: 145,
+        grip: 1.56,
+        brake: 54,
+        handling: 2.4,
+      },
+      dims: { width: 2.12, length: 4.7, height: 1.04 },
     },
   ];
 
@@ -162,13 +177,13 @@ window.ABRIZAM_DATA = (function () {
   function computeCarStats(carId, upgradesObj) {
     const car = CARS.find((c) => c.id === carId) || CARS[0];
     const up = upgradesObj || { engine: 0, nitro: 0, grip: 0, brake: 0 };
-    const topSpeed = car.base.topSpeed + up.engine * 3.8;
-    const accel = car.base.accel + up.engine * 2.8;
-    const nitroPower = car.base.nitroPower + up.nitro * 2.8;
+    const topSpeed = car.base.topSpeed + up.engine * 2.5;
+    const accel = car.base.accel + up.engine * 1.8;
+    const nitroPower = car.base.nitroPower + up.nitro * 2.0;
     const nitroCap = car.base.nitroCap + up.nitro * 12;
     const grip = car.base.grip + up.grip * 0.08;
-    const brake = car.base.brake + up.brake * 4.5;
-    const handling = car.base.handling + up.grip * 0.09 + up.brake * 0.04;
+    const brake = car.base.brake + up.brake * 3.8;
+    const handling = car.base.handling + up.grip * 0.07 + up.brake * 0.03;
 
     return {
       topSpeed,
@@ -178,28 +193,28 @@ window.ABRIZAM_DATA = (function () {
       grip,
       brake,
       handling,
-      displaySpeedKmh: Math.round(topSpeed * 3.65),
-      // Bar 0..100 untuk tampilan Garasi
+      displaySpeedKmh: Math.round(topSpeed * 4.2),
       bars: {
-        engine: Math.min(100, Math.round(((topSpeed - 46) / 48) * 100)),
-        nitro: Math.min(100, Math.round(((nitroPower - 16) / 34) * 100)),
-        grip: Math.min(100, Math.round(((grip - 0.85) / 0.88) * 100)),
-        brake: Math.min(100, Math.round(((brake - 35) / 46) * 100)),
+        engine: Math.min(100, Math.round(((topSpeed - 34) / 36) * 100)),
+        nitro: Math.min(100, Math.round(((nitroPower - 12) / 26) * 100)),
+        grip: Math.min(100, Math.round(((grip - 1.0) / 1.0) * 100)),
+        brake: Math.min(100, Math.round(((brake - 30) / 42) * 100)),
       },
     };
   }
 
-  // 4 Map Balapan 3D dengan tema pembatas jalan & grip permukaan berbeda
+  // 5 Map Balapan 3D (4 utama terbuka; map ke-5 'puncak' terbuka setelah menyelesaikan semua sirkuit!)
   const MAPS = [
     {
       id: 'sirkuit',
       name: 'Sirkuit',
-      subtitle: 'Aspal mulus, guardrail besi & ban merah-putih',
+      subtitle: 'Aspal mulus, guardrail besi & ban',
       surfaceLabel: 'Aspal Balap (Grip Tinggi)',
-      roadGrip: 1.08,
-      offroadDrag: 0.96,
-      roadWidth: 16.5,
-      rewardBase: 450,
+      roadGrip: 1.16,
+      offroadDrag: 0.97,
+      roadWidth: 18.5,
+      rewardBase: 650,
+      lockedUntilAllDone: false,
       theme: {
         skyTop: 0x0f172a,
         skyBottom: 0x3b82f6,
@@ -216,7 +231,6 @@ window.ABRIZAM_DATA = (function () {
         kerbB: 0xf8fafc,
         barrierType: 'guardrail',
       },
-      // Control points loop tertutup (x, y, z)
       points: [
         [0, 0, 0],
         [75, 0, 0],
@@ -236,12 +250,13 @@ window.ABRIZAM_DATA = (function () {
     {
       id: 'hutan',
       name: 'Hutan',
-      subtitle: 'Jalur tanah & kerikil, pagar kayu gelondongan & batu',
-      surfaceLabel: 'Tanah & Kerikil (Licin / Off-Road)',
-      roadGrip: 0.86,
-      offroadDrag: 0.93,
-      roadWidth: 15.0,
-      rewardBase: 550,
+      subtitle: 'Jalur tanah, pagar kayu & batu',
+      surfaceLabel: 'Tanah & Kerikil',
+      roadGrip: 0.96,
+      offroadDrag: 0.95,
+      roadWidth: 17.2,
+      rewardBase: 780,
+      lockedUntilAllDone: false,
       theme: {
         skyTop: 0x163226,
         skyBottom: 0x6ea87f,
@@ -277,12 +292,13 @@ window.ABRIZAM_DATA = (function () {
     {
       id: 'kota',
       name: 'Kota',
-      subtitle: 'Jalan malam neon, trotoar tinggi & barrier oranye',
-      surfaceLabel: 'Aspal Perkotaan (Sedang-Tinggi)',
-      roadGrip: 1.0,
-      offroadDrag: 0.95,
-      roadWidth: 16.0,
-      rewardBase: 650,
+      subtitle: 'Malam neon, trotoar & barrier oranye',
+      surfaceLabel: 'Aspal Perkotaan',
+      roadGrip: 1.08,
+      offroadDrag: 0.96,
+      roadWidth: 18.0,
+      rewardBase: 900,
+      lockedUntilAllDone: false,
       theme: {
         skyTop: 0x090b1a,
         skyBottom: 0x1e293b,
@@ -318,12 +334,13 @@ window.ABRIZAM_DATA = (function () {
     {
       id: 'kampung',
       name: 'Kampung',
-      subtitle: 'Jalan pedesaan cerah, pagar bambu, tembok & pot',
-      surfaceLabel: 'Paving / Aspal Kampung (Grip Sedang)',
-      roadGrip: 0.93,
-      offroadDrag: 0.94,
-      roadWidth: 14.5,
-      rewardBase: 520,
+      subtitle: 'Pedesaan cerah, bambu & tembok',
+      surfaceLabel: 'Paving / Aspal Kampung',
+      roadGrip: 1.02,
+      offroadDrag: 0.95,
+      roadWidth: 16.8,
+      rewardBase: 740,
+      lockedUntilAllDone: false,
       theme: {
         skyTop: 0x0284c7,
         skyBottom: 0xfde68a,
@@ -355,6 +372,47 @@ window.ABRIZAM_DATA = (function () {
         [-40, 0, -22],
       ],
     },
+    {
+      id: 'puncak',
+      name: 'Grand Prix',
+      subtitle: 'Sirkuit final emas (Bonus Koin 2x!)',
+      surfaceLabel: 'Aspal Emas (Grip Maksimal)',
+      roadGrip: 1.24,
+      offroadDrag: 0.98,
+      roadWidth: 19.0,
+      rewardBase: 1600,
+      lockedUntilAllDone: true,
+      theme: {
+        skyTop: 0x3b0764,
+        skyBottom: 0xf59e0b,
+        fogColor: 0x581c87,
+        fogNear: 100,
+        fogFar: 400,
+        ambientColor: 0xfef3c7,
+        sunColor: 0xfde68a,
+        groundColor: 0x1e1b4b,
+        roadColor: 0x18181b,
+        shoulderColor: 0x71717a,
+        lineColor: 0xfacc15,
+        kerbA: 0xf59e0b,
+        kerbB: 0x0f172a,
+        barrierType: 'guardrail',
+      },
+      points: [
+        [0, 0, 0],
+        [95, 0, -10],
+        [165, 2.0, 25],
+        [170, 3.0, 98],
+        [118, 1.5, 160],
+        [48, 0, 150],
+        [0, 1.2, 105],
+        [-48, 2.0, 152],
+        [-128, 1.0, 148],
+        [-168, 0, 82],
+        [-154, 1.5, 4],
+        [-88, 0.5, -34],
+      ],
+    },
   ];
 
   function getCar(id) {
@@ -363,6 +421,14 @@ window.ABRIZAM_DATA = (function () {
 
   function getMap(id) {
     return MAPS.find((m) => m.id === id) || MAPS[0];
+  }
+
+  function isMapUnlocked(mapId, completedMaps) {
+    const map = getMap(mapId);
+    if (!map.lockedUntilAllDone) return true;
+    const done = Array.isArray(completedMaps) ? completedMaps : [];
+    const required = MAPS.filter((m) => !m.lockedUntilAllDone).map((m) => m.id);
+    return required.every((id) => done.includes(id));
   }
 
   return {
@@ -375,6 +441,7 @@ window.ABRIZAM_DATA = (function () {
     MAPS,
     getCar,
     getMap,
+    isMapUnlocked,
     computeCarStats,
   };
 })();

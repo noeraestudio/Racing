@@ -6,14 +6,16 @@
  * ========================================================================== */
 
 window.AbrizamStorage = (function () {
-  const STORAGE_KEY = 'abrizam_racing_save_v1';
+  const STORAGE_KEY = 'abrizam_racing_save_v2';
 
   const DEFAULT_SAVE = {
     profileCreated: false,
     playerName: '',
-    coins: 3500,
-    // Seluruh 5 mobil gratis dipilih sebelum mulai balapan
-    ownedCars: ['hatchback', 'sedan', 'suv', 'pickup', 'supercar'],
+    coins: 2800,
+    // Mobil awal gratis; mobil lain terkunci dan dapat dibuka setelah dibeli di Garasi
+    ownedCars: ['hatchback'],
+    // Daftar sirkuit yang sudah pernah diselesaikan (untuk membuka sirkuit terkunci)
+    completedMaps: [],
     activeCarId: 'hatchback',
     carColors: {
       hatchback: '#ef4444',
@@ -21,6 +23,7 @@ window.AbrizamStorage = (function () {
       suv: '#22c55e',
       supercar: '#f59e0b',
       pickup: '#a855f7',
+      hypercar: '#ec4899',
     },
     // Upgrade per mobil: level 0..5 untuk tiap kategori
     upgrades: {
@@ -29,12 +32,13 @@ window.AbrizamStorage = (function () {
       suv: { engine: 0, nitro: 0, grip: 0, brake: 0 },
       supercar: { engine: 0, nitro: 0, grip: 0, brake: 0 },
       pickup: { engine: 0, nitro: 0, grip: 0, brake: 0 },
+      hypercar: { engine: 0, nitro: 0, grip: 0, brake: 0 },
     },
     racePrefs: {
       mapId: 'sirkuit',
       totalLaps: 3,
       botCount: 8,
-      botDifficulty: 'menengah', // santai | menengah | ngebut
+      botDifficulty: 'santai', // santai | menengah | ngebut
     },
     // Pengaturan Audio (tersimpan lokal)
     audio: {
@@ -44,11 +48,11 @@ window.AbrizamStorage = (function () {
     },
     // Pengaturan Kamera Lengkap
     camera: {
-      mode: 'chase',         // chase | hood | cockpit | cinematic
-      distance: 'normal',    // dekat | normal | jauh
-      smoothness: 0.72,      // 0.25..1.0
-      shake: 0.65,           // 0.0..1.0
-      fov: 68,               // 55..85
+      mode: 'close',         // close | chase | topdown | hood | cockpit | cinematic
+      distance: 'dekat',     // dekat | normal | jauh
+      smoothness: 0.78,      // 0.25..1.0
+      shake: 0.45,           // 0.0..1.0
+      fov: 66,               // 55..85
     },
     // Pengaturan Kontrol Sentuh & Skala Joystick
     controls: {
@@ -56,13 +60,12 @@ window.AbrizamStorage = (function () {
       buttonScale: 1.0,      // 0.6..1.6
       opacity: 0.85,         // 0.2..1.0
       layout: 'standard',    // standard | swapped
-      steerMode: 'analog',   // analog | arrows
-      deadzone: 0.12,        // 0.0..0.35
-      sensitivity: 1.0,      // 0.5..1.8
-      // Posisi kustom hasil Drag Tata Letak (persen relatif layar; null = default)
+      steerMode: 'analog',   // analog | arrows | gyro
+      deadzone: 0.14,        // 0.0..0.35
+      sensitivity: 0.9,      // 0.5..1.8
+      // Posisi kustom hasil Drag Tata Letak (tombol GAS selalu fixed!)
       customPositions: {
         steer: null,
-        gas: null,
         brake: null,
         drift: null,
         nitro: null,
@@ -125,13 +128,29 @@ window.AbrizamStorage = (function () {
   function resetCustomPositions() {
     state.controls.customPositions = {
       steer: null,
-      gas: null,
       brake: null,
       drift: null,
       nitro: null,
       reset: null,
     };
     save();
+  }
+
+  function markMapCompleted(mapId) {
+    if (!Array.isArray(state.completedMaps)) state.completedMaps = [];
+    const wasGrandPrixUnlocked = window.ABRIZAM_DATA
+      ? window.ABRIZAM_DATA.isMapUnlocked('puncak', state.completedMaps)
+      : false;
+    if (!state.completedMaps.includes(mapId)) {
+      state.completedMaps.push(mapId);
+    }
+    const nowGrandPrixUnlocked = window.ABRIZAM_DATA
+      ? window.ABRIZAM_DATA.isMapUnlocked('puncak', state.completedMaps)
+      : false;
+    save();
+    return {
+      newlyUnlockedGrandPrix: !wasGrandPrixUnlocked && nowGrandPrixUnlocked,
+    };
   }
 
   function recordKey(mapId, totalLaps) {
@@ -183,6 +202,7 @@ window.AbrizamStorage = (function () {
     getRecord,
     updateRecord,
     addCoins,
+    markMapCompleted,
     ensureCarUpgrades,
     resetCustomPositions,
     DEFAULT_SAVE,

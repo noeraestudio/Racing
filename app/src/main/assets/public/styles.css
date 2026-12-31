@@ -205,6 +205,17 @@ input, textarea, select {
   font-size: 0.82rem;
   color: var(--muted);
 }
+.menu-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.menu-stack .btn {
+  width: 100%;
+}
+.menu-title-wrap {
+  margin-bottom: 6px;
+}
 .menu-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -212,117 +223,299 @@ input, textarea, select {
 }
 .menu-grid .span-2 { grid-column: span 2; }
 
-/* ==================== GARASI 3D ==================== */
+/* ==================== GARASI 3D (PREVIEW TENGAH BEBAS) ==================== */
 .garage-top-bar {
   position: fixed;
-  top: 10px;
-  left: 12px;
-  right: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  pointer-events: none;
-  z-index: 45;
-}
-.garage-top-bar > * { pointer-events: auto; }
-
-.garage-dock {
-  width: min(96vw, 760px);
-  margin: 0 auto;
-  background: var(--bg-glass);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  padding: 12px 14px;
-  display: grid;
-  grid-template-columns: 1fr 1.15fr;
-  gap: 12px;
-  pointer-events: auto;
-}
-@media (max-width: 660px) {
-  .garage-dock {
-    grid-template-columns: 1fr;
-    max-height: 48vh;
-    overflow-y: auto;
-  }
-}
-.car-nav {
+  top: 8px;
+  left: 10px;
+  right: 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  pointer-events: none;
+  z-index: 46;
 }
-.car-name-wrap { text-align: center; flex: 1; }
-.car-name { font-size: 1.1rem; font-weight: 900; }
-.car-tagline { font-size: 0.72rem; color: var(--muted); }
+.garage-top-bar > * { pointer-events: auto; }
+
+.garage-color-panel {
+  background: var(--bg-glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 10px;
+}
+
 .color-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   justify-content: center;
-  gap: 7px;
-  margin: 6px 0;
+  gap: 6px;
 }
 .color-swatch {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.3);
+  border: 2px solid rgba(255, 255, 255, 0.35);
   cursor: pointer;
+  flex: 0 0 auto;
 }
 .color-swatch.selected {
   border-color: #fff;
   transform: scale(1.16);
   box-shadow: 0 0 0 2px var(--accent-cyan);
 }
-.upgrade-list { display: flex; flex-direction: column; gap: 7px; }
-.upgrade-row {
+
+.garage-side-list {
+  position: fixed;
+  left: 10px;
+  top: 56px;
+  bottom: 102px;
+  width: min(34vw, 152px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  pointer-events: auto;
+  z-index: 45;
+  padding-right: 2px;
+}
+.garage-car-item {
+  width: 100%;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(148, 163, 184, 0.25);
+  background: rgba(11, 18, 32, 0.82);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.garage-car-item.selected {
+  border-color: var(--accent-cyan);
+  background: rgba(6, 182, 212, 0.24);
+}
+.garage-car-item.locked {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+.garage-item-name {
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.garage-item-status {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #86efac;
+}
+.garage-item-status.locked { color: #fde68a; }
+.garage-item-status.active { color: #67e8f9; }
+
+.garage-bottom-dock {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: 8px;
+  background: var(--bg-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: auto;
+  z-index: 45;
+}
+.garage-bottom-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  background: rgba(15, 23, 42, 0.65);
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  border-radius: 10px;
-  padding: 6px 9px;
+  justify-content: space-between;
+  gap: 8px;
 }
-.upgrade-info { flex: 1; }
+.garage-car-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.garage-car-meta strong {
+  font-size: 0.9rem;
+  font-weight: 900;
+}
+.garage-car-tag {
+  font-size: 0.7rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.garage-speed-pill {
+  font-size: 0.68rem;
+  color: #67e8f9;
+  font-weight: 800;
+  background: rgba(6, 182, 212, 0.16);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.upgrade-row-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.upgrade-col {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 9px;
+  padding: 5px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
 .upgrade-title {
   display: flex;
   justify-content: space-between;
-  font-size: 0.74rem;
-  font-weight: 700;
-  margin-bottom: 4px;
+  align-items: center;
+  font-size: 0.68rem;
+  font-weight: 800;
+  white-space: nowrap;
 }
-.upgrade-title span { color: #fde68a; }
+.upgrade-title span { color: #fde68a; font-size: 0.64rem; }
 .stat-bar {
-  height: 6px;
+  height: 5px;
   background: rgba(148, 163, 184, 0.22);
   border-radius: 999px;
   overflow: hidden;
 }
 .stat-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
-
-/* ==================== PILIH MAP & LAP ==================== */
-.map-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
+.upgrade-btn {
+  min-height: 28px;
+  padding: 3px 6px;
+  font-size: 0.66rem;
+  border-radius: 7px;
+  width: 100%;
 }
-.map-card {
+
+@media (max-width: 520px) {
+  .garage-car-tag { display: none; }
+  .color-swatch { width: 20px; height: 20px; }
+  .garage-side-list { width: 122px; }
+  .upgrade-row-grid { gap: 4px; }
+  .upgrade-col { padding: 4px; }
+}
+
+/* ==================== START GAME: CAROUSEL SIRKUIT ==================== */
+.modal-sub-hint {
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.map-carousel {
+  display: flex;
+  flex-direction: row;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  padding: 2px 2px 6px;
+  -webkit-overflow-scrolling: touch;
+}
+.map-carousel::-webkit-scrollbar { height: 4px; }
+.map-carousel::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+
+.map-card-slide {
+  flex: 0 0 186px;
+  scroll-snap-align: start;
   text-align: left;
-  padding: 10px 12px;
-  border-radius: 12px;
+  padding: 8px;
+  border-radius: 13px;
   background: var(--bg-card);
-  border: 1.5px solid rgba(148, 163, 184, 0.22);
+  border: 1.5px solid rgba(148, 163, 184, 0.24);
   color: var(--text);
   cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  position: relative;
 }
-.map-card.selected {
+.map-card-slide.selected {
   border-color: var(--accent-cyan);
-  background: rgba(6, 182, 212, 0.16);
+  background: rgba(6, 182, 212, 0.18);
+  box-shadow: 0 0 0 1px rgba(6, 182, 212, 0.4);
 }
-.map-card-title { font-weight: 800; font-size: 0.95rem; }
-.map-card-sub { font-size: 0.72rem; color: var(--muted); margin: 2px 0 4px; }
-.map-card-grip { font-size: 0.69rem; color: #67e8f9; font-weight: 700; }
+.map-card-slide.locked {
+  border-color: rgba(245, 158, 11, 0.4);
+  opacity: 0.85;
+}
+.map-preview-box {
+  width: 100%;
+  height: 78px;
+  border-radius: 9px;
+  overflow: hidden;
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.map-preview-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.map-lock-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.68);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #fde68a;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-align: center;
+  padding: 4px;
+}
+.map-done-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: rgba(22, 163, 74, 0.92);
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+.map-card-title { font-weight: 800; font-size: 0.9rem; }
+.map-card-sub { font-size: 0.68rem; color: var(--muted); line-height: 1.25; }
+.map-card-grip { font-size: 0.64rem; color: #67e8f9; font-weight: 700; }
+
+.maps-controls-row {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 10px;
+  align-items: end;
+}
+@media (max-width: 600px) {
+  .maps-controls-row { grid-template-columns: 1fr; }
+}
 
 .chip-row {
   display: flex;
@@ -653,10 +846,13 @@ input, textarea, select {
 .t-drift { width: 66px; height: 62px; background: rgba(245, 158, 11, 0.75); border-color: #fef3c7; color: #0f172a; }
 .t-reset { width: 52px; height: 48px; border-radius: 12px; font-size: 0.72rem; background: rgba(51, 65, 85, 0.8); }
 
-/* Mode Drag Posisi Tata Letak */
-#touch-controls.layout-edit-mode .ctrl-anchor {
+/* Mode Drag Posisi Tata Letak (tombol GAS selalu fixed!) */
+#touch-controls.layout-edit-mode .ctrl-anchor:not(.ctrl-fixed) {
   outline: 2px dashed #fde047;
   outline-offset: 4px;
+}
+#touch-controls.layout-edit-mode .ctrl-fixed {
+  opacity: 0.55;
 }
 #layout-edit-banner {
   position: fixed;
@@ -734,6 +930,16 @@ input, textarea, select {
   font-size: 0.78rem;
   padding: 5px 10px;
   border-radius: 999px;
+}
+.unlock-banner {
+  text-align: center;
+  background: linear-gradient(90deg, rgba(168, 85, 247, 0.35), rgba(245, 158, 11, 0.35));
+  border: 1.5px solid #facc15;
+  color: #fef08a;
+  font-weight: 900;
+  font-size: 0.82rem;
+  padding: 7px 12px;
+  border-radius: 12px;
 }
 .standings-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
 .standings-table th, .standings-table td {

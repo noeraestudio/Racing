@@ -14,9 +14,11 @@
  * ========================================================================== */
 
 window.AbrizamCamera = (function () {
-  const MODES = ['chase', 'hood', 'cockpit', 'cinematic'];
+  const MODES = ['close', 'chase', 'topdown', 'hood', 'cockpit', 'cinematic'];
   const MODE_LABELS = {
+    close: 'Dekat',
     chase: 'Belakang',
+    topdown: 'Atas',
     hood: 'Kap Mesin',
     cockpit: 'Kokpit',
     cinematic: 'Sinematik',
@@ -59,10 +61,19 @@ window.AbrizamCamera = (function () {
   }
 
   function snapToRacer(camera, racer) {
+    const cfg = window.AbrizamStorage.get().camera;
     const fwdX = Math.sin(racer.yaw);
     const fwdZ = Math.cos(racer.yaw);
-    curPos.set(racer.x - fwdX * 8.5, racer.y + 3.6, racer.z - fwdZ * 8.5);
-    curLook.set(racer.x + fwdX * 6, racer.y + 1.2, racer.z + fwdZ * 6);
+    if (cfg.mode === 'topdown') {
+      curPos.set(racer.x - fwdX * 7.5, racer.y + 28, racer.z - fwdZ * 7.5);
+      curLook.set(racer.x + fwdX * 4, racer.y + 0.5, racer.z + fwdZ * 4);
+    } else if (cfg.mode === 'close') {
+      curPos.set(racer.x - fwdX * 5.0, racer.y + 2.15, racer.z - fwdZ * 5.0);
+      curLook.set(racer.x + fwdX * 8, racer.y + 1.05, racer.z + fwdZ * 8);
+    } else {
+      curPos.set(racer.x - fwdX * 8.2, racer.y + 3.55, racer.z - fwdZ * 8.2);
+      curLook.set(racer.x + fwdX * 6, racer.y + 1.2, racer.z + fwdZ * 6);
+    }
     camera.position.copy(curPos);
     camera.lookAt(curLook);
   }
@@ -132,6 +143,42 @@ window.AbrizamCamera = (function () {
       const targetLook = new THREE.Vector3(racer.x + fwdX * 5, racer.y + 1.0, racer.z + fwdZ * 5);
       curPos.lerp(targetPos, alpha * 0.65);
       curLook.lerp(targetLook, alpha * 0.85);
+      camera.position.set(curPos.x + sx, curPos.y + sy, curPos.z);
+      camera.lookAt(curLook);
+      return;
+    }
+
+    if (cfg.mode === 'topdown') {
+      const targetPos = new THREE.Vector3(
+        racer.x - fwdX * 8.0,
+        racer.y + 28 + speedRatio * 5.0,
+        racer.z - fwdZ * 8.0
+      );
+      const targetLook = new THREE.Vector3(
+        racer.x + fwdX * 5.5,
+        racer.y + 0.5,
+        racer.z + fwdZ * 5.5
+      );
+      curPos.lerp(targetPos, Math.min(1, dt * 7.5));
+      curLook.lerp(targetLook, Math.min(1, dt * 10));
+      camera.position.set(curPos.x + sx * 0.35, curPos.y + sy * 0.35, curPos.z);
+      camera.lookAt(curLook);
+      return;
+    }
+
+    if (cfg.mode === 'close') {
+      const targetPos = new THREE.Vector3(
+        racer.x - fwdX * (4.9 + speedRatio * 0.55),
+        racer.y + 2.1,
+        racer.z - fwdZ * (4.9 + speedRatio * 0.55)
+      );
+      const targetLook = new THREE.Vector3(
+        racer.x + fwdX * 9.0,
+        racer.y + 1.05,
+        racer.z + fwdZ * 9.0
+      );
+      curPos.lerp(targetPos, Math.min(1, dt * (smoothRate + 2.5)));
+      curLook.lerp(targetLook, Math.min(1, dt * 13));
       camera.position.set(curPos.x + sx, curPos.y + sy, curPos.z);
       camera.lookAt(curLook);
       return;

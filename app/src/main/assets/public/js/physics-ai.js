@@ -255,14 +255,18 @@ window.AbrizamPhysics = (function () {
     }
     racer.speed = Math.max(racer.isBot ? 2.5 : -18, Math.min(maxSpeed, racer.speed));
 
-    // Kemudi responsif (dibalik saat mundur)
-    racer.steerAngle = THREE.MathUtils.lerp(racer.steerAngle, rawSteer, Math.min(1, dt * 12));
-    const speedFactor = racer.isBot ? Math.max(0.45, Math.min(1, Math.abs(racer.speed) / 10)) : Math.min(1, Math.abs(racer.speed) / 14);
-    const highSpeedDamp = 1 / (1 + Math.abs(racer.speed) * 0.011);
+    // Kemudi responsif & halus agar tidak mudah menyenggol pembatas
+    const steerRate = racer.isBot ? 12 : 9.5;
+    racer.steerAngle = THREE.MathUtils.lerp(racer.steerAngle, rawSteer, Math.min(1, dt * steerRate));
+    const smoothSteer = racer.isBot
+      ? racer.steerAngle
+      : Math.sign(racer.steerAngle) * Math.pow(Math.abs(racer.steerAngle), 1.18);
+    const speedFactor = racer.isBot ? Math.max(0.45, Math.min(1, Math.abs(racer.speed) / 10)) : Math.min(1, Math.abs(racer.speed) / 12);
+    const highSpeedDamp = 1 / (1 + Math.abs(racer.speed) * (racer.isBot ? 0.011 : 0.014));
     const dirSign = racer.speed >= -0.5 ? 1 : -1;
-    const driftTurnMult = racer.isDrifting ? 1.38 : 1.0;
+    const driftTurnMult = racer.isDrifting ? 1.32 : 1.0;
     // +Z forward, kanan = -X => steer +1 mengurangi yaw (belok kanan)
-    racer.yaw += -racer.steerAngle * racer.stats.handling * speedFactor * highSpeedDamp * driftTurnMult * dirSign * dt;
+    racer.yaw += -smoothSteer * racer.stats.handling * speedFactor * highSpeedDamp * driftTurnMult * dirSign * dt;
 
     // Proyeksi kecepatan ke vektor arah + slip lateral untuk drift yang mulus
     const targetVx = Math.sin(racer.yaw) * racer.speed;
@@ -298,16 +302,16 @@ window.AbrizamPhysics = (function () {
 
       if (vNormal * side > 0) {
         const impact = Math.abs(vNormal);
-        const bounce = -side * Math.min(5.5, impact * 0.28 + 1.6);
-        const keepTangential = Math.max(racer.isBot ? 6.0 : 0, vTangent * (racer.isBot ? 0.92 : 0.88));
+        const bounce = -side * Math.min(racer.isBot ? 5.5 : 3.6, impact * (racer.isBot ? 0.28 : 0.2) + (racer.isBot ? 1.6 : 1.1));
+        const keepTangential = Math.max(racer.isBot ? 6.0 : 0, vTangent * (racer.isBot ? 0.92 : 0.90));
         racer.vx = s.tan.x * keepTangential + s.right.x * bounce;
         racer.vz = s.tan.z * keepTangential + s.right.z * bounce;
-        racer.speed = Math.max(racer.isBot ? 6.0 : -10, racer.speed * (racer.isBot ? 0.92 : 0.86));
+        racer.speed = Math.max(racer.isBot ? 6.0 : -10, racer.speed * (racer.isBot ? 0.92 : 0.90));
 
-        // Luruskan arah sejajar lintasan agar tidak menempel terus di dinding
+        // Luruskan arah sejajar lintasan agar mobil menyusuri dinding dengan halus
         const tangentYaw = Math.atan2(s.tan.x, s.tan.z);
         const diff = wrapAngle(tangentYaw - racer.yaw);
-        racer.yaw += diff * (racer.isBot ? 0.55 : 0.24);
+        racer.yaw += diff * (racer.isBot ? 0.55 : 0.38);
 
         if (racer.isPlayer && impact > 4.5 && racer.crashCooldown <= 0) {
           racer.crashCooldown = 0.28;

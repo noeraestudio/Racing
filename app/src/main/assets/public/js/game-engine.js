@@ -231,8 +231,8 @@ window.AbrizamEngine = (function () {
         color: demoColors[i],
         isBot: true,
         isPlayer: i === 0,
-        difficulty: 'menengah',
-        stats: window.ABRIZAM_DATA.computeCarStats(carId, { engine: 1, nitro: 1, grip: 1, brake: 1 }),
+        difficulty: 'santai',
+        stats: window.ABRIZAM_DATA.computeCarStats(carId, { engine: 0, nitro: 0, grip: 0, brake: 0 }),
         startPose: track.getStartPose(i),
         mesh,
       });
@@ -302,10 +302,15 @@ window.AbrizamEngine = (function () {
   function startRace(opts) {
     const save = window.AbrizamStorage.get();
     currentMapId = opts.mapId || save.racePrefs.mapId || 'sirkuit';
+    if (!isMultiplayerRace && !window.ABRIZAM_DATA.isMapUnlocked(currentMapId, save.completedMaps)) {
+      currentMapId = 'sirkuit';
+      save.racePrefs.mapId = 'sirkuit';
+      window.AbrizamStorage.save();
+    }
     currentTotalLaps = Number(opts.totalLaps) || save.racePrefs.totalLaps || 3;
     isMultiplayerRace = !!opts.multiplayer;
     const botCount = Math.max(0, Math.min(8, opts.botCount !== undefined ? opts.botCount : save.racePrefs.botCount));
-    const botDiff = opts.botDifficulty || save.racePrefs.botDifficulty || 'menengah';
+    const botDiff = opts.botDifficulty || save.racePrefs.botDifficulty || 'santai';
 
     hideGarage();
     clearReplayRacers();
@@ -314,8 +319,13 @@ window.AbrizamEngine = (function () {
     track.group.visible = true;
     window.AbrizamControls.resetAllInput();
 
-    // Slot 0: Pemain Lokal (tampilkan nama profil di belakang & atas mobil)
-    const myCarId = save.activeCarId;
+    // Slot 0: Pemain Lokal (pastikan mobil sudah dimiliki; fallback ke Hatchback)
+    const owned = Array.isArray(save.ownedCars) ? save.ownedCars : ['hatchback'];
+    const myCarId = owned.includes(save.activeCarId) ? save.activeCarId : 'hatchback';
+    if (save.activeCarId !== myCarId) {
+      save.activeCarId = myCarId;
+      window.AbrizamStorage.save();
+    }
     const myColor = save.carColors[myCarId] || window.ABRIZAM_DATA.getCar(myCarId).defaultColor;
     const myUpgrades = window.AbrizamStorage.ensureCarUpgrades(myCarId);
     const myName = save.playerName || 'Pembalap';
@@ -422,6 +432,9 @@ window.AbrizamEngine = (function () {
     );
     window.AbrizamStorage.addCoins(coinReward);
 
+    // Tandai sirkuit selesai untuk membuka sirkuit terkunci (Grand Prix)
+    const progressRes = window.AbrizamStorage.markMapCompleted(currentMapId);
+
     // Simpan rekor lap tercepat & total waktu per map + jumlah lap
     const bestLap = playerRacer.bestLapMs || playerRacer.finishTimeMs;
     const recResult = window.AbrizamStorage.updateRecord(
@@ -441,6 +454,7 @@ window.AbrizamEngine = (function () {
       coinReward,
       newBestLap: recResult.newBestLap,
       newBestTotal: recResult.newBestTotal,
+      unlockedGrandPrix: progressRes.newlyUnlockedGrandPrix,
       standings: sorted.map((r) => ({
         name: r.name,
         isPlayer: r.isPlayer,
@@ -558,10 +572,10 @@ window.AbrizamEngine = (function () {
     if (appMode === 'garage') {
       if (!garageDrag) garageAngle += dt * 0.42;
       if (garageCarMesh) garageCarMesh.rotation.y = garageAngle;
-      camera.position.set(0, 2.35, 6.8);
+      camera.position.set(-0.65, 2.25, 7.6);
       camera.fov = 48;
       camera.updateProjectionMatrix();
-      camera.lookAt(0, 0.85, 0);
+      camera.lookAt(-0.65, 0.35, 0);
       renderer.render(scene, camera);
       return;
     }
@@ -610,7 +624,7 @@ window.AbrizamEngine = (function () {
         uiCallbacks.onReplayUpdate({
           ...rp,
           focusName: focus.name,
-          focusSpeedKmh: Math.round(Math.abs(focus.speed) * 3.65),
+          focusSpeedKmh: Math.round(Math.abs(focus.speed) * 4.2),
           focusLap: (rp.states[rp.focusIndex] && rp.states[rp.focusIndex].lap) || 1,
         });
       }
@@ -671,7 +685,7 @@ window.AbrizamEngine = (function () {
       } else if (r.isRemote) {
         inp = {};
       } else {
-        const diffCfg = window.ABRIZAM_DATA.BOT_DIFFICULTIES[r.difficulty] || window.ABRIZAM_DATA.BOT_DIFFICULTIES.menengah;
+        const diffCfg = window.ABRIZAM_DATA.BOT_DIFFICULTIES[r.difficulty] || window.ABRIZAM_DATA.BOT_DIFFICULTIES.santai;
         inp = window.AbrizamPhysics.computeBotInput(r, track, racers, playerRacer.totalProgress, diffCfg);
       }
       window.AbrizamPhysics.stepRacer(r, inp, track, dt, raceTimeMs, currentTotalLaps, hooks);
@@ -719,7 +733,7 @@ window.AbrizamEngine = (function () {
       totalRacers: racers.length,
       lap: playerRacer.lap,
       totalLaps: currentTotalLaps,
-      speedKmh: Math.round(Math.abs(playerRacer.speed) * 3.65),
+      speedKmh: Math.round(Math.abs(playerRacer.speed) * 4.2),
       nitroPct: Math.round((playerRacer.nitro / playerRacer.stats.nitroCap) * 100),
       raceTimeMs,
       wrongWay: playerRacer.wrongWay,

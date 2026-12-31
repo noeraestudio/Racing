@@ -7,7 +7,7 @@
 
 window.AbrizamUI = (function () {
   let garageCarIndex = 0;
-  let lastOpenedFrom = 'menu'; // menu | pause
+  let lastOpenedFrom = 'menu'; // menu | option | pause
   let toastTimer = null;
 
   function formatTime(ms) {
@@ -89,6 +89,11 @@ window.AbrizamUI = (function () {
     window.AbrizamEngine.returnToMenu();
   }
 
+  function openOption() {
+    refreshProfileUI();
+    showModal('modal-option');
+  }
+
   // --- GARASI, BELI MOBIL & UPGRADE ---
   function openGarage() {
     const save = window.AbrizamStorage.get();
@@ -104,20 +109,48 @@ window.AbrizamUI = (function () {
   function renderGarage() {
     refreshCoins();
     const save = window.AbrizamStorage.get();
-    const car = window.ABRIZAM_DATA.CARS[garageCarIndex];
-    const owned = true; // Semua mobil gratis dipilih sebelum mulai & di garasi
-    const active = save.activeCarId === car.id;
+    if (!Array.isArray(save.ownedCars)) save.ownedCars = ['hatchback'];
+    const cars = window.ABRIZAM_DATA.CARS;
+    const car = cars[garageCarIndex] || cars[0];
+    const owned = save.ownedCars.includes(car.id) || car.price === 0;
+    const active = owned && save.activeCarId === car.id;
     const colorHex = save.carColors[car.id] || car.defaultColor;
     const up = window.AbrizamStorage.ensureCarUpgrades(car.id);
     const stats = window.ABRIZAM_DATA.computeCarStats(car.id, up);
 
+    // Daftar mobil vertikal di sisi kiri (atas ke bawah)
+    const listWrap = document.getElementById('garage-car-list');
+    listWrap.innerHTML = '';
+    cars.forEach((item, idx) => {
+      const itemOwned = save.ownedCars.includes(item.id) || item.price === 0;
+      const itemActive = itemOwned && save.activeCarId === item.id;
+      const btn = document.createElement('button');
+      btn.className = 'garage-car-item'
+        + (idx === garageCarIndex ? ' selected' : '')
+        + (!itemOwned ? ' locked' : '');
+      const statusText = itemActive
+        ? '✓ Aktif'
+        : (itemOwned ? 'Dimiliki' : `🔒 ${item.price.toLocaleString('id-ID')}`);
+      const statusCls = itemActive ? 'active' : (!itemOwned ? 'locked' : '');
+      btn.innerHTML = `
+        <span class="garage-item-name">${item.name}</span>
+        <span class="garage-item-status ${statusCls}">${statusText}</span>
+      `;
+      btn.onclick = () => {
+        window.AbrizamAudio.playClick();
+        garageCarIndex = idx;
+        renderGarage();
+      };
+      listWrap.appendChild(btn);
+    });
+
     document.getElementById('garage-car-name').textContent = car.name;
-    document.getElementById('garage-car-tagline').textContent = car.tagline;
+    document.getElementById('garage-car-tagline').textContent = owned ? car.tagline : `Terkunci • Beli untuk membuka`;
     document.getElementById('garage-topspeed').textContent = `${stats.displaySpeedKmh} KM/J`;
 
     window.AbrizamEngine.setGarageCar(car.id, colorHex);
 
-    // Swatch warna
+    // Swatch warna di bagian atas
     const swWrap = document.getElementById('garage-colors');
     swWrap.innerHTML = '';
     window.ABRIZAM_DATA.PAINT_COLORS.forEach((hex) => {
@@ -138,11 +171,12 @@ window.AbrizamUI = (function () {
     const actionBtn = document.getElementById('btn-garage-action');
     if (active) {
       actionBtn.textContent = '✓ Mobil Aktif';
-      actionBtn.className = 'btn btn-success';
+      actionBtn.className = 'btn btn-sm btn-success';
       actionBtn.disabled = true;
+      actionBtn.onclick = null;
     } else if (owned) {
-      actionBtn.textContent = 'Pilih Mobil Ini';
-      actionBtn.className = 'btn btn-primary';
+      actionBtn.textContent = 'Pilih Mobil';
+      actionBtn.className = 'btn btn-sm btn-primary';
       actionBtn.disabled = false;
       actionBtn.onclick = () => {
         window.AbrizamAudio.playClick();
@@ -152,8 +186,8 @@ window.AbrizamUI = (function () {
         renderGarage();
       };
     } else {
-      actionBtn.textContent = `Beli (${car.price.toLocaleString('id-ID')} Koin)`;
-      actionBtn.className = 'btn btn-amber';
+      actionBtn.textContent = `🔓 Beli (${car.price.toLocaleString('id-ID')})`;
+      actionBtn.className = 'btn btn-sm btn-amber';
       actionBtn.disabled = false;
       actionBtn.onclick = () => {
         window.AbrizamAudio.playClick();
@@ -162,16 +196,16 @@ window.AbrizamUI = (function () {
           return;
         }
         save.coins -= car.price;
-        save.ownedCars.push(car.id);
+        if (!save.ownedCars.includes(car.id)) save.ownedCars.push(car.id);
         save.activeCarId = car.id;
         window.AbrizamStorage.save();
         window.AbrizamAudio.playWin();
-        showToast(`Berhasil membeli ${car.name}!`);
+        showToast(`Berhasil membuka & memilih ${car.name}!`);
         renderGarage();
       };
     }
 
-    // Bar statistik & tombol upgrade bertingkat
+    // Bar upgrade sejajar horizontal di bagian bawah
     const upWrap = document.getElementById('garage-upgrades');
     upWrap.innerHTML = '';
     window.ABRIZAM_DATA.UPGRADE_META.forEach((meta) => {
@@ -180,18 +214,16 @@ window.AbrizamUI = (function () {
       const cost = isMax ? 0 : meta.costs[lv];
       const barPct = stats.bars[meta.key] || 40;
 
-      const row = document.createElement('div');
-      row.className = 'upgrade-row';
-      row.innerHTML = `
-        <div class="upgrade-info">
-          <div class="upgrade-title">${meta.label} <span>Lv.${lv}/${meta.maxLevel}</span></div>
-          <div class="stat-bar"><div class="stat-fill" style="width:${barPct}%; background:${meta.color}"></div></div>
-        </div>
-        <button class="btn btn-sm ${isMax ? 'btn-muted' : 'btn-outline'}" ${!owned || isMax ? 'disabled' : ''}>
-          ${isMax ? 'MAKS' : `${cost.toLocaleString('id-ID')} 🪙`}
+      const col = document.createElement('div');
+      col.className = 'upgrade-col';
+      col.innerHTML = `
+        <div class="upgrade-title">${meta.shortLabel} <span>Lv.${lv}</span></div>
+        <div class="stat-bar"><div class="stat-fill" style="width:${barPct}%; background:${meta.color}"></div></div>
+        <button class="btn upgrade-btn ${!owned ? 'btn-muted' : (isMax ? 'btn-muted' : 'btn-outline')}" ${!owned || isMax ? 'disabled' : ''}>
+          ${!owned ? '🔒' : (isMax ? 'MAKS' : `${cost.toLocaleString('id-ID')}`)}
         </button>
       `;
-      const btn = row.querySelector('button');
+      const btn = col.querySelector('button');
       if (owned && !isMax) {
         btn.onclick = () => {
           window.AbrizamAudio.playClick();
@@ -206,11 +238,56 @@ window.AbrizamUI = (function () {
           renderGarage();
         };
       }
-      upWrap.appendChild(row);
+      upWrap.appendChild(col);
     });
   }
 
-  // --- PILIH MAP & JUMLAH LAP ---
+  function buildTrackPreviewSvg(map) {
+    const pts = map.points || [];
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    pts.forEach((p) => {
+      if (p[0] < minX) minX = p[0];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[2] < minZ) minZ = p[2];
+      if (p[2] > maxZ) maxZ = p[2];
+    });
+    const w = 170;
+    const h = 76;
+    const pad = 12;
+    const spanX = Math.max(1, maxX - minX);
+    const spanZ = Math.max(1, maxZ - minZ);
+    const scale = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanZ);
+    const ox = (w - spanX * scale) / 2 - minX * scale;
+    const oz = (h - spanZ * scale) / 2 - minZ * scale;
+
+    const coords = pts.map((p) => `${(p[0] * scale + ox).toFixed(1)},${(p[2] * scale + oz).toFixed(1)}`).join(' ');
+    const sx = (pts[0][0] * scale + ox).toFixed(1);
+    const sz = (pts[0][2] * scale + oz).toFixed(1);
+
+    const bgHex = '#' + map.theme.groundColor.toString(16).padStart(6, '0');
+    const skyHex = '#' + map.theme.skyBottom.toString(16).padStart(6, '0');
+    const roadHex = '#' + map.theme.roadColor.toString(16).padStart(6, '0');
+    const kerbHex = '#' + map.theme.kerbA.toString(16).padStart(6, '0');
+    const lineHex = '#' + map.theme.lineColor.toString(16).padStart(6, '0');
+
+    return `
+      <svg class="map-preview-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <linearGradient id="bg_${map.id}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${skyHex}" stop-opacity="0.65" />
+            <stop offset="100%" stop-color="${bgHex}" stop-opacity="0.95" />
+          </linearGradient>
+        </defs>
+        <rect width="${w}" height="${h}" fill="url(#bg_${map.id})" />
+        <polygon points="${coords}" fill="none" stroke="${kerbHex}" stroke-width="9" stroke-linejoin="round" stroke-linecap="round" opacity="0.85" />
+        <polygon points="${coords}" fill="none" stroke="${roadHex}" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round" />
+        <polygon points="${coords}" fill="none" stroke="${lineHex}" stroke-width="1.2" stroke-dasharray="3 3" stroke-linejoin="round" opacity="0.85" />
+        <circle cx="${sx}" cy="${sz}" r="3.5" fill="#facc15" stroke="#0f172a" stroke-width="1.2" />
+      </svg>
+    `;
+  }
+
+  // --- START GAME: PILIH SIRKUIT SEJAJAR GESER SAMPING ---
   function openMapSelect() {
     showModal('modal-maps');
     renderMapSelect();
@@ -219,24 +296,51 @@ window.AbrizamUI = (function () {
   function renderMapSelect() {
     const save = window.AbrizamStorage.get();
     const prefs = save.racePrefs;
-    const grid = document.getElementById('map-grid');
-    grid.innerHTML = '';
+    const completed = Array.isArray(save.completedMaps) ? save.completedMaps : [];
+    const activeCar = window.ABRIZAM_DATA.getCar(save.activeCarId);
+
+    if (!window.ABRIZAM_DATA.isMapUnlocked(prefs.mapId, completed)) {
+      prefs.mapId = 'sirkuit';
+      window.AbrizamStorage.save();
+    }
+
+    const carLabel = document.getElementById('maps-active-car');
+    if (carLabel) carLabel.textContent = `Mobil aktif: ${activeCar.name}`;
+
+    const requiredIds = window.ABRIZAM_DATA.MAPS.filter((x) => !x.lockedUntilAllDone).map((x) => x.id);
+    const doneCount = requiredIds.filter((id) => completed.includes(id)).length;
+
+    const carousel = document.getElementById('map-carousel');
+    carousel.innerHTML = '';
 
     window.ABRIZAM_DATA.MAPS.forEach((m) => {
+      const unlocked = window.ABRIZAM_DATA.isMapUnlocked(m.id, completed);
+      const isDone = completed.includes(m.id);
       const card = document.createElement('button');
-      card.className = 'map-card' + (prefs.mapId === m.id ? ' selected' : '');
+      card.className = 'map-card-slide'
+        + (prefs.mapId === m.id && unlocked ? ' selected' : '')
+        + (!unlocked ? ' locked' : '');
       card.innerHTML = `
+        <div class="map-preview-box">
+          ${buildTrackPreviewSvg(m)}
+          ${!unlocked ? `<div class="map-lock-overlay">🔒 TERKUNCI<br/>Selesai ${doneCount}/${requiredIds.length} sirkuit</div>` : ''}
+          ${unlocked && isDone ? '<span class="map-done-badge">✓ Selesai</span>' : ''}
+        </div>
         <div class="map-card-title">${m.name}</div>
         <div class="map-card-sub">${m.subtitle}</div>
-        <div class="map-card-grip">${m.surfaceLabel}</div>
+        <div class="map-card-grip">${unlocked ? m.surfaceLabel : 'Selesaikan semua sirkuit'}</div>
       `;
       card.onclick = () => {
         window.AbrizamAudio.playClick();
+        if (!unlocked) {
+          showToast(`Selesaikan semua ${requiredIds.length} sirkuit utama (${doneCount}/${requiredIds.length}) untuk membuka ${m.name}!`);
+          return;
+        }
         prefs.mapId = m.id;
         window.AbrizamStorage.save();
         renderMapSelect();
       };
-      grid.appendChild(card);
+      carousel.appendChild(card);
     });
 
     // Selector Jumlah Lap (1, 2, 3, 5, 7, 10)
@@ -245,7 +349,7 @@ window.AbrizamUI = (function () {
     window.ABRIZAM_DATA.LAP_OPTIONS.forEach((n) => {
       const chip = document.createElement('button');
       chip.className = 'chip' + (prefs.totalLaps === n ? ' selected' : '');
-      chip.textContent = `${n} Lap`;
+      chip.textContent = `${n}`;
       chip.onclick = () => {
         window.AbrizamAudio.playClick();
         prefs.totalLaps = n;
@@ -255,26 +359,7 @@ window.AbrizamUI = (function () {
       lapWrap.appendChild(chip);
     });
 
-    // Selector Mobil Gratis sebelum mulai balapan
-    const carWrap = document.getElementById('pre-car-chips');
-    if (carWrap) {
-      carWrap.innerHTML = '';
-      window.ABRIZAM_DATA.CARS.forEach((c) => {
-        const chip = document.createElement('button');
-        chip.className = 'chip' + (save.activeCarId === c.id ? ' selected' : '');
-        chip.textContent = c.name;
-        chip.onclick = () => {
-          window.AbrizamAudio.playClick();
-          save.activeCarId = c.id;
-          if (!save.ownedCars.includes(c.id)) save.ownedCars.push(c.id);
-          window.AbrizamStorage.save();
-          renderMapSelect();
-        };
-        carWrap.appendChild(chip);
-      });
-    }
-
-    // Jumlah Bot (1..8, default 8)
+    // Jumlah Bot (1..8, default 8) & Level Bot (default Santai)
     document.getElementById('sel-bot-count').value = String(prefs.botCount);
     document.getElementById('sel-bot-diff').value = prefs.botDifficulty;
 
@@ -302,7 +387,9 @@ window.AbrizamUI = (function () {
 
     const mapSel = document.getElementById('lan-map');
     mapSel.innerHTML = '';
+    const completed = Array.isArray(save.completedMaps) ? save.completedMaps : [];
     window.ABRIZAM_DATA.MAPS.forEach((m) => {
+      if (!window.ABRIZAM_DATA.isMapUnlocked(m.id, completed)) return;
       const o = document.createElement('option');
       o.value = m.id;
       o.textContent = m.name;
@@ -383,6 +470,8 @@ window.AbrizamUI = (function () {
   function closeSubModal() {
     if (lastOpenedFrom === 'pause') {
       showModal('modal-pause');
+    } else if (lastOpenedFrom === 'option') {
+      openOption();
     } else {
       showModal('modal-menu');
     }
@@ -429,30 +518,22 @@ window.AbrizamUI = (function () {
       window.AbrizamAudio.playClick();
       showModal('modal-menu');
     };
-    document.getElementById('btn-menu-edit-profile').onclick = () => {
+    document.getElementById('btn-option-profile').onclick = () => {
       window.AbrizamAudio.playClick();
       openProfileModal(false);
     };
+    document.getElementById('btn-option-audio').onclick = () => { window.AbrizamAudio.playClick(); openAudio('option'); };
+    document.getElementById('btn-option-controls').onclick = () => { window.AbrizamAudio.playClick(); openControls('option'); };
+    document.getElementById('btn-option-close').onclick = () => { window.AbrizamAudio.playClick(); openMainMenu(); };
 
-    // Menu Utama (mode kamera dipindah menjadi ikon langsung di dalam balapan)
+    // Menu Utama (hanya Title, Start Game, Garasi, Mabar, Option)
     document.getElementById('btn-menu-play').onclick = () => { window.AbrizamAudio.playClick(); openMapSelect(); };
     document.getElementById('btn-menu-garage').onclick = () => { window.AbrizamAudio.playClick(); openGarage(); };
     document.getElementById('btn-menu-lan').onclick = () => { window.AbrizamAudio.playClick(); openMultiplayer(); };
-    document.getElementById('btn-menu-audio').onclick = () => { window.AbrizamAudio.playClick(); openAudio('menu'); };
-    document.getElementById('btn-menu-controls').onclick = () => { window.AbrizamAudio.playClick(); openControls('menu'); };
+    document.getElementById('btn-menu-option').onclick = () => { window.AbrizamAudio.playClick(); openOption(); };
 
     // Garasi
     document.getElementById('btn-garage-back').onclick = () => { window.AbrizamAudio.playClick(); openMainMenu(); };
-    document.getElementById('btn-garage-prev').onclick = () => {
-      window.AbrizamAudio.playClick();
-      garageCarIndex = (garageCarIndex - 1 + window.ABRIZAM_DATA.CARS.length) % window.ABRIZAM_DATA.CARS.length;
-      renderGarage();
-    };
-    document.getElementById('btn-garage-next').onclick = () => {
-      window.AbrizamAudio.playClick();
-      garageCarIndex = (garageCarIndex + 1) % window.ABRIZAM_DATA.CARS.length;
-      renderGarage();
-    };
 
     // Pilih Map & Lap
     document.getElementById('btn-maps-back').onclick = () => { window.AbrizamAudio.playClick(); openMainMenu(); };
@@ -762,6 +843,14 @@ window.AbrizamUI = (function () {
       badge.textContent = result.newBestTotal ? 'REKOR TOTAL WAKTU BARU!' : 'REKOR LAP TERCEPAT BARU!';
     } else {
       badge.classList.add('hidden');
+    }
+
+    const unlockBanner = document.getElementById('res-unlock-banner');
+    if (unlockBanner) {
+      unlockBanner.classList.toggle('hidden', !result.unlockedGrandPrix);
+      if (result.unlockedGrandPrix) {
+        showToast('Sirkuit Grand Prix telah terbuka!');
+      }
     }
 
     const tbody = document.getElementById('res-standings');
