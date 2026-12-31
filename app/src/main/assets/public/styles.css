@@ -562,10 +562,74 @@ input, textarea, select {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
 }
 
-/* Mode Tombol Panah */
+/* Mode Tombol Panah & Giroskop */
 .arrow-pad { display: none; gap: 10px; }
 #touch-controls.mode-arrows #ctrl-joystick-base { display: none; }
 #touch-controls.mode-arrows .arrow-pad { display: flex; }
+#touch-controls.mode-gyro .ctrl-steer-group { display: none; }
+
+.profile-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(6, 182, 212, 0.16);
+  color: #e0f2fe;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.btn-icon-cam {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 6px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(9, 14, 28, 0.84);
+  color: #67e8f9;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.btn-icon-cam:active { transform: scale(0.94); }
+
+.hud-gyro-pill {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: rgba(9, 14, 28, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 12px;
+  padding: 6px 10px;
+  font-size: 0.62rem;
+  font-weight: 900;
+  color: #67e8f9;
+}
+.gyro-track {
+  width: 84px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#hud-gyro-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #38bdf8;
+  border: 2px solid #fff;
+}
 
 .t-btn {
   display: flex;

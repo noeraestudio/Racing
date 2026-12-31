@@ -21,7 +21,7 @@ window.AbrizamControls = (function () {
     reset: false,
   };
 
-  // Input per sumber supaya multi-touch + keyboard tidak saling menimpa
+  // Input per sumber supaya multi-touch + giroskop + keyboard tidak saling menimpa
   const keys = {};
   let touchSteer = 0;
   let arrowLeft = false;
@@ -31,6 +31,11 @@ window.AbrizamControls = (function () {
   let touchDrift = false;
   let touchNitro = false;
   let pendingReset = false;
+
+  // Input Giroskop (native Android SensorManager atau Web DeviceOrientation)
+  let rawGyroTilt = 0;
+  let gyroZeroOffset = 0;
+  let hasNativeGyro = false;
 
   let editMode = false;
   let joyPointerId = null;
@@ -56,6 +61,28 @@ window.AbrizamControls = (function () {
     return Math.sign(val) * Math.min(1, norm * sens);
   }
 
+  function setNativeTilt(val) {
+    hasNativeGyro = true;
+    rawGyroTilt = Math.max(-1, Math.min(1, Number(val) || 0));
+  }
+
+  function calibrateGyro() {
+    gyroZeroOffset = rawGyroTilt;
+  }
+
+  function bindWebGyro() {
+    if (!window.DeviceOrientationEvent) return;
+    window.addEventListener('deviceorientation', (e) => {
+      if (hasNativeGyro) return;
+      if (e.gamma === null || e.gamma === undefined) return;
+      const angle = (window.screen && window.screen.orientation && window.screen.orientation.angle) || 0;
+      let tiltDeg = e.gamma;
+      if (angle === 90 && e.beta !== null) tiltDeg = e.beta;
+      else if (angle === -90 || angle === 270) tiltDeg = -(e.beta || 0);
+      rawGyroTilt = Math.max(-1, Math.min(1, tiltDeg / 32));
+    });
+  }
+
   function readGamepad() {
     if (!navigator.getGamepads) return null;
     const pads = navigator.getGamepads();
@@ -76,6 +103,7 @@ window.AbrizamControls = (function () {
   }
 
   function poll() {
+    const cfg = getCfg();
     const kbSteer = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
     const kbGas = keys.ArrowUp || keys.KeyW ? 1 : 0;
     const kbBrake = keys.ArrowDown || keys.KeyS ? 1 : 0;
@@ -83,10 +111,14 @@ window.AbrizamControls = (function () {
     const kbNitro = !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyN);
 
     const tSteerArrows = (arrowRight ? 1 : 0) - (arrowLeft ? 1 : 0);
+    const gyroSteer = cfg.steerMode === 'gyro' ? Math.max(-1, Math.min(1, rawGyroTilt - gyroZeroOffset)) : 0;
     const gp = readGamepad();
 
-    let rawSteer = touchSteer !== 0 ? touchSteer : (tSteerArrows !== 0 ? tSteerArrows : kbSteer);
-    if (gp && Math.abs(gp.steer) > 0.08) rawSteer = gp.steer;
+    let rawSteer = 0;
+    if (kbSteer !== 0) rawSteer = kbSteer;
+    else if (gp && Math.abs(gp.steer) > 0.08) rawSteer = gp.steer;
+    else if (cfg.steerMode === 'gyro') rawSteer = gyroSteer;
+    else rawSteer = touchSteer !== 0 ? touchSteer : tSteerArrows;
 
     inputState.steer = applyDeadzoneAndSens(Math.max(-1, Math.min(1, rawSteer)));
     inputState.gas = Math.max(touchGas ? 1 : 0, kbGas, gp ? gp.gas : 0);
@@ -95,6 +127,12 @@ window.AbrizamControls = (function () {
     inputState.nitro = touchNitro || kbNitro || !!(gp && gp.nitro);
     inputState.reset = pendingReset || !!(gp && gp.reset);
     pendingReset = false;
+
+    // Update indikator visual giroskop di HUD bila aktif
+    const gyroBar = document.getElementById('hud-gyro-dot');
+    if (gyroBar && cfg.steerMode === 'gyro') {
+      gyroBar.style.transform = `translateX(${Math.round(inputState.steer * 36)}px)`;
+    }
 
     return inputState;
   }
@@ -112,7 +150,11 @@ window.AbrizamControls = (function () {
     root.style.opacity = String(opacity);
     root.classList.toggle('layout-swapped', cfg.layout === 'swapped');
     root.classList.toggle('mode-arrows', cfg.steerMode === 'arrows');
+    root.classList.toggle('mode-gyro', cfg.steerMode === 'gyro');
     root.classList.toggle('layout-edit-mode', editMode);
+
+    const gyroBadge = document.getElementById('hud-gyro-pill');
+    if (gyroBadge) gyroBadge.classList.toggle('hidden', cfg.steerMode !== 'gyro');
 
     root.style.setProperty('--joy-scale', String(jScale));
     root.style.setProperty('--btn-scale', String(bScale));
@@ -295,6 +337,7 @@ window.AbrizamControls = (function () {
     bindJoystick();
     bindDragPositions();
     bindKeyboard();
+    bindWebGyro();
 
     bindHoldButton('btn-steer-left', () => { arrowLeft = true; }, () => { arrowLeft = false; });
     bindHoldButton('btn-steer-right', () => { arrowRight = true; }, () => { arrowRight = false; });
@@ -320,6 +363,8 @@ window.AbrizamControls = (function () {
     poll,
     applyLayout,
     setEditMode,
+    setNativeTilt,
+    calibrateGyro,
     isEditMode: () => editMode,
     resetAllInput,
     triggerReset: () => { pendingReset = true; },

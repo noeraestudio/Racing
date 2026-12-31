@@ -467,19 +467,146 @@ window.AbrizamTrackBuilder = (function () {
     leftPillar.position.set(-halfWidth - 0.8, 3.8, 0);
     const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.8, 7.6, 0.8), gPillarMat);
     rightPillar.position.set(halfWidth + 0.8, 3.8, 0);
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(roadWidth + 2.4, 1.8, 0.9), gPillarMat);
-    topBar.position.set(0, 7.1, 0);
-    const banner = new THREE.Mesh(new THREE.PlaneGeometry(roadWidth + 0.6, 1.25), gBannerMat);
-    banner.position.set(0, 7.1, -0.48);
+    // Tekstur spanduk sponsor resmi: NOERAE STUDIO
+    function makeSponsorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 512, 0);
+      g.addColorStop(0, '#0f172a');
+      g.addColorStop(0.5, '#1e293b');
+      g.addColorStop(1, '#0f172a');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 128);
+
+      // Pita aksen merah & cyan khas balap
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(0, 0, 512, 10);
+      ctx.fillStyle = '#06b6d4';
+      ctx.fillRect(0, 118, 512, 10);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(0, 10, 16, 108);
+      ctx.fillRect(496, 10, 16, 108);
+
+      ctx.fillStyle = '#67e8f9';
+      ctx.font = 'bold 20px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('SPONSOR RESMI', 256, 40);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'italic 900 50px system-ui, -apple-system, sans-serif';
+      ctx.fillText('NOERAE STUDIO', 256, 92);
+
+      return new THREE.CanvasTexture(c);
+    }
+
+    const sponsorTex = makeSponsorTexture();
+    const sponsorMat = new THREE.MeshBasicMaterial({ map: sponsorTex, side: THREE.DoubleSide });
+
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(roadWidth + 2.4, 2.2, 1.0), gPillarMat);
+    topBar.position.set(0, 7.2, 0);
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(roadWidth + 1.2, 1.9), sponsorMat);
+    banner.position.set(0, 7.2, -0.54);
     banner.rotation.y = Math.PI;
-    const bannerFront = new THREE.Mesh(new THREE.PlaneGeometry(roadWidth + 0.6, 1.25), gBannerMat);
-    bannerFront.position.set(0, 7.1, 0.48);
+    const bannerFront = new THREE.Mesh(new THREE.PlaneGeometry(roadWidth + 1.2, 1.9), sponsorMat);
+    bannerFront.position.set(0, 7.2, 0.54);
     gantry.add(leftPillar, rightPillar, topBar, banner, bannerFront);
     gantry.position.copy(startS.pos);
     gantry.rotation.y = startS.yaw;
     group.add(gantry);
 
-    // 8. Checkpoint index untuk validasi lap (4 checkpoint merata di sekitar track)
+    // 7b. Spanduk Sponsor Noerae Studio di pinggir lintasan seluruh map
+    const boardPostGeo = new THREE.BoxGeometry(0.18, 2.1, 0.18);
+    const boardPostMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+    const boardFaceGeo = new THREE.PlaneGeometry(7.2, 1.75);
+    for (let i = 10; i < totalSamples; i += 14) {
+      const s = samples[i];
+      const side = (i / 14) % 2 === 0 ? 1 : -1;
+      const bp = s.pos.clone().addScaledVector(s.right, side * (barrierOffset + 2.1));
+      const board = new THREE.Group();
+      const postL = new THREE.Mesh(boardPostGeo, boardPostMat);
+      postL.position.set(-2.9, 1.05, 0);
+      const postR = new THREE.Mesh(boardPostGeo, boardPostMat);
+      postR.position.set(2.9, 1.05, 0);
+      const face = new THREE.Mesh(boardFaceGeo, sponsorMat);
+      face.position.set(0, 1.95, 0);
+      board.add(postL, postR, face);
+      board.position.set(bp.x, s.pos.y, bp.z);
+      board.rotation.y = s.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
+      group.add(board);
+    }
+
+    // 7c. NPC Penonton di pinggir sirkuit (di luar pembatas agar aman)
+    const spectators = [];
+    const shirtColors = [0xef4444, 0x06b6d4, 0xf59e0b, 0x22c55e, 0xa855f7, 0xf8fafc, 0xec4899, 0x38bdf8];
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.7 });
+    const legsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+    const headGeo = new THREE.SphereGeometry(0.24, 6, 6);
+    const torsoGeo = new THREE.BoxGeometry(0.46, 0.62, 0.28);
+    const legGeo = new THREE.BoxGeometry(0.18, 0.56, 0.18);
+    const armGeo = new THREE.BoxGeometry(0.13, 0.48, 0.13);
+
+    function spawnSpectatorCluster(sampleIdx, side, count) {
+      const s = samples[sampleIdx % totalSamples];
+      for (let c = 0; c < count; c++) {
+        const along = (c - count / 2) * 1.15;
+        const depth = barrierOffset + 2.4 + (c % 2) * 1.15;
+        const pos = s.pos
+          .clone()
+          .addScaledVector(s.right, side * depth)
+          .addScaledVector(s.tan, along);
+
+        const person = new THREE.Group();
+        const shirtMat = new THREE.MeshStandardMaterial({
+          color: shirtColors[(sampleIdx + c * 3) % shirtColors.length],
+          roughness: 0.75,
+        });
+        const legL = new THREE.Mesh(legGeo, legsMat);
+        legL.position.set(-0.12, 0.28, 0);
+        const legR = new THREE.Mesh(legGeo, legsMat);
+        legR.position.set(0.12, 0.28, 0);
+        const torso = new THREE.Mesh(torsoGeo, shirtMat);
+        torso.position.y = 0.88;
+        const head = new THREE.Mesh(headGeo, skinMat);
+        head.position.y = 1.44;
+        const armL = new THREE.Mesh(armGeo, shirtMat);
+        armL.position.set(-0.32, 1.05, 0);
+        const armR = new THREE.Mesh(armGeo, shirtMat);
+        armR.position.set(0.32, 1.05, 0);
+        person.add(legL, legR, torso, head, armL, armR);
+        person.position.set(pos.x, s.pos.y, pos.z);
+        // Menghadap ke dalam lintasan
+        person.rotation.y = s.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
+        person.userData = {
+          baseY: s.pos.y,
+          phase: Math.random() * Math.PI * 2,
+          armL,
+          armR,
+        };
+        group.add(person);
+        spectators.push(person);
+      }
+    }
+
+    // Tempatkan kelompok penonton di area start/finish & tikungan ramai
+    for (let i = 0; i < totalSamples; i += 18) {
+      spawnSpectatorCluster(i, -1, i === 0 ? 6 : 4);
+      spawnSpectatorCluster(i + 4, 1, i === 0 ? 6 : 4);
+    }
+
+    function updateSpectators(timeSec) {
+      for (let i = 0; i < spectators.length; i++) {
+        const p = spectators[i];
+        const ud = p.userData;
+        const wave = Math.sin(timeSec * 5.2 + ud.phase);
+        p.position.y = ud.baseY + Math.max(0, wave) * 0.22;
+        ud.armL.rotation.z = -2.2 + wave * 0.45;
+        ud.armR.rotation.z = 2.2 - wave * 0.45;
+      }
+    }
+
+    // 8. Checkpoint index untuk validasi lap (3 checkpoint merata di sekitar track)
     const checkpointIndices = [
       Math.floor(totalSamples * 0.25),
       Math.floor(totalSamples * 0.5),
@@ -531,18 +658,18 @@ window.AbrizamTrackBuilder = (function () {
         lateral,
         distSq: bestDistSq,
         y: s.pos.y,
-        maxLateral: barrierOffset - 1.15, // Margin radius mobil terhadap dinding
+        maxLateral: barrierOffset - 1.15,
         halfRoad: halfWidth,
       };
     }
 
-    // Ambil titik posisi grid start untuk N mobil
+    // Ambil titik posisi grid start untuk hingga 9+ mobil (Pemain + 8 Bot)
     function getStartPose(slotIndex) {
       const row = Math.floor(slotIndex / 2);
       const col = slotIndex % 2 === 0 ? -1 : 1;
-      const sampleIdx = (totalSamples - 4 - row * 3) % totalSamples;
+      const sampleIdx = (((totalSamples - 4 - row * 2) % totalSamples) + totalSamples) % totalSamples;
       const s = samples[sampleIdx];
-      const lateral = col * Math.min(3.3, halfWidth * 0.42);
+      const lateral = col * Math.min(3.1, halfWidth * 0.42);
       const pos = s.pos.clone().addScaledVector(s.right, lateral);
       return {
         x: pos.x,
@@ -579,6 +706,7 @@ window.AbrizamTrackBuilder = (function () {
       bounds,
       queryNearest,
       getStartPose,
+      updateSpectators,
       dispose() {
         scene.remove(group);
         group.traverse((obj) => {

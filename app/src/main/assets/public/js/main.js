@@ -35,9 +35,10 @@
       onPauseChange: () => {},
     });
 
-    // Jembatan untuk tombol Back perangkat Android (dipanggil dari MainActivity.kt)
+    // Jembatan untuk tombol Back & sensor Giroskop perangkat Android (dari MainActivity.kt)
     window.AbrizamApp = {
       onBackPressed: () => window.AbrizamUI.handleBackPressed(),
+      onNativeTilt: (val) => window.AbrizamControls.setNativeTilt(val),
     };
   }
 

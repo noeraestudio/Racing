@@ -304,7 +304,7 @@ window.AbrizamEngine = (function () {
     currentMapId = opts.mapId || save.racePrefs.mapId || 'sirkuit';
     currentTotalLaps = Number(opts.totalLaps) || save.racePrefs.totalLaps || 3;
     isMultiplayerRace = !!opts.multiplayer;
-    const botCount = Math.max(0, Math.min(5, opts.botCount !== undefined ? opts.botCount : save.racePrefs.botCount));
+    const botCount = Math.max(0, Math.min(8, opts.botCount !== undefined ? opts.botCount : save.racePrefs.botCount));
     const botDiff = opts.botDifficulty || save.racePrefs.botDifficulty || 'menengah';
 
     hideGarage();
@@ -314,15 +314,17 @@ window.AbrizamEngine = (function () {
     track.group.visible = true;
     window.AbrizamControls.resetAllInput();
 
-    // Slot 0: Pemain Lokal
+    // Slot 0: Pemain Lokal (tampilkan nama profil di belakang & atas mobil)
     const myCarId = save.activeCarId;
     const myColor = save.carColors[myCarId] || window.ABRIZAM_DATA.getCar(myCarId).defaultColor;
     const myUpgrades = window.AbrizamStorage.ensureCarUpgrades(myCarId);
+    const myName = save.playerName || 'Pembalap';
     const myMesh = window.AbrizamCarBuilder.buildCar(myCarId, myColor);
+    if (myMesh.userData && myMesh.userData.setDriverName) myMesh.userData.setDriverName(myName, true);
     scene.add(myMesh);
     playerRacer = window.AbrizamPhysics.createRacer({
       id: 'local_player',
-      name: save.playerName || 'Pembalap',
+      name: myName,
       carId: myCarId,
       color: myColor,
       isPlayer: true,
@@ -339,11 +341,13 @@ window.AbrizamEngine = (function () {
     if (isMultiplayerRace && opts.peerPlayer) {
       const pCarId = opts.peerPlayer.carId || 'sedan';
       const pColor = opts.peerPlayer.color || '#0ea5e9';
+      const pName = opts.peerPlayer.name || 'Lawan LAN';
       const pMesh = window.AbrizamCarBuilder.buildCar(pCarId, pColor);
+      if (pMesh.userData && pMesh.userData.setDriverName) pMesh.userData.setDriverName(pName, false);
       scene.add(pMesh);
       remoteRacer = window.AbrizamPhysics.createRacer({
         id: 'remote_peer',
-        name: opts.peerPlayer.name || 'Lawan LAN',
+        name: pName,
         carId: pCarId,
         color: pColor,
         isRemote: true,
@@ -357,23 +361,25 @@ window.AbrizamEngine = (function () {
       slotCursor = 2;
     }
 
-    // Slot AI Bot (1–5 bot)
+    // Slot AI Bot (hingga 8 bot)
     const carIds = window.ABRIZAM_DATA.CARS.map((c) => c.id);
-    const botColors = ['#06b6d4', '#f59e0b', '#22c55e', '#a855f7', '#ec4899'];
+    const botColors = ['#06b6d4', '#f59e0b', '#22c55e', '#a855f7', '#ec4899', '#38bdf8', '#f97316', '#e2e8f0'];
     for (let i = 0; i < botCount; i++) {
       const bCarId = carIds[(i + 1) % carIds.length];
       const bColor = botColors[i % botColors.length];
+      const bName = window.ABRIZAM_DATA.BOT_NAMES[i % window.ABRIZAM_DATA.BOT_NAMES.length];
       const bMesh = window.AbrizamCarBuilder.buildCar(bCarId, bColor);
+      if (bMesh.userData && bMesh.userData.setDriverName) bMesh.userData.setDriverName(bName, false);
       scene.add(bMesh);
       const upLv = botDiff === 'ngebut' ? 2 : (botDiff === 'menengah' ? 1 : 0);
       const bRacer = window.AbrizamPhysics.createRacer({
         id: `bot_${i}`,
-        name: window.ABRIZAM_DATA.BOT_NAMES[i % window.ABRIZAM_DATA.BOT_NAMES.length],
+        name: bName,
         carId: bCarId,
         color: bColor,
         isBot: true,
         difficulty: botDiff,
-        laneOffset: (i % 2 === 0 ? -1 : 1) * (1.8 + (i % 3) * 1.1),
+        laneOffset: (i % 2 === 0 ? -1 : 1) * (1.8 + (i % 3) * 1.15),
         stats: window.ABRIZAM_DATA.computeCarStats(bCarId, { engine: upLv, nitro: upLv, grip: upLv, brake: upLv }),
         startPose: track.getStartPose(slotCursor + i),
         mesh: bMesh,
@@ -480,6 +486,7 @@ window.AbrizamEngine = (function () {
 
     meta.cars.forEach((c) => {
       const m = window.AbrizamCarBuilder.buildCar(c.carId, c.color);
+      if (m.userData && m.userData.setDriverName) m.userData.setDriverName(c.name, !!c.isPlayer);
       scene.add(m);
       replayRacers.push({ ...c, mesh: m, x: 0, y: 0, z: 0, yaw: 0, speed: 0, sampleIndex: 0 });
     });
@@ -542,6 +549,11 @@ window.AbrizamEngine = (function () {
     requestAnimationFrame(loop);
     const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
     lastFrameTime = now;
+
+    // Animasi NPC penonton sorak-sorai di pinggir sirkuit
+    if (track && track.group.visible && track.updateSpectators) {
+      track.updateSpectators(now * 0.001);
+    }
 
     if (appMode === 'garage') {
       if (!garageDrag) garageAngle += dt * 0.42;

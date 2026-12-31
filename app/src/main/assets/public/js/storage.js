@@ -9,9 +9,11 @@ window.AbrizamStorage = (function () {
   const STORAGE_KEY = 'abrizam_racing_save_v1';
 
   const DEFAULT_SAVE = {
-    playerName: 'Pembalap',
-    coins: 2500,
-    ownedCars: ['hatchback'],
+    profileCreated: false,
+    playerName: '',
+    coins: 3500,
+    // Seluruh 5 mobil gratis dipilih sebelum mulai balapan
+    ownedCars: ['hatchback', 'sedan', 'suv', 'pickup', 'supercar'],
     activeCarId: 'hatchback',
     carColors: {
       hatchback: '#ef4444',
@@ -31,7 +33,7 @@ window.AbrizamStorage = (function () {
     racePrefs: {
       mapId: 'sirkuit',
       totalLaps: 3,
-      botCount: 3,
+      botCount: 8,
       botDifficulty: 'menengah', // santai | menengah | ngebut
     },
     // Pengaturan Audio (tersimpan lokal)

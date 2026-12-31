@@ -1,13 +1,13 @@
 /* ============================================================================
  * FISIKA BALAPAN, COLLISION PEMBATAS JALAN & AI BOT — ABRIZAM RACING
  * ============================================================================
- * Mengatur:
- *  - Akselerasi, rem, mundur, drift/rem tangan, nitro boost & isi ulang drift
- *  - Collision pembatas kiri/kanan (memantul ringan & menyusuri dinding;
- *    mobil TIDAK pernah bisa menembus pembatas keluar sirkuit)
- *  - Auto-reset ke tengah jalur jika mobil tersangkut > 3.2 detik
- *  - Validasi checkpoint & hitung lap akurat + deteksi salah arah
- *  - AI Bot dengan 3 level kesulitan (Santai, Menengah, Ngebut)
+ * PERBAIKAN AI BOT:
+ *  - Tanda kemudi bot diperbaiki (sebelumnya terbalik sehingga bot berbelok
+ *    ke luar pembatas & wrong-way!).
+ *  - Bot menjaga posisi aman jauh dari pembatas kiri/kanan, tidak pernah
+ *    berhenti diam di pinggir, serta otomatis pulih jika tersangkut > 1.6 detik.
+ *  - Anti wrong-way otomatis untuk bot: jika arah berlawanan > 1.2 detik,
+ *    bot langsung diluruskan kembali ke arah spline lintasan.
  * ========================================================================== */
 
 window.AbrizamPhysics = (function () {
@@ -44,6 +44,7 @@ window.AbrizamPhysics = (function () {
       isDrifting: false,
       isBraking: false,
       wrongWay: false,
+      wrongWayTimer: 0,
       stuckTimer: 0,
       crashCooldown: 0,
 
@@ -73,29 +74,38 @@ window.AbrizamPhysics = (function () {
 
   // Hitung input AI Bot berdasarkan waypoint spline di depan
   function computeBotInput(racer, track, allRacers, playerProgress, difficultyCfg) {
-    const lookAhead = Math.round(6 + Math.min(8, Math.max(0, racer.speed * 0.12)));
-    const targetIdx = (racer.sampleIndex + lookAhead) % track.totalSamples;
-    const farIdx = (racer.sampleIndex + lookAhead + 8) % track.totalSamples;
+    const qNow = track.queryNearest(racer.x, racer.z, racer.sampleIndex);
+    const lookAhead = Math.round(5 + Math.min(9, Math.max(0, racer.speed * 0.14)));
+    const targetIdx = (qNow.index + lookAhead) % track.totalSamples;
+    const farIdx = (qNow.index + lookAhead + 9) % track.totalSamples;
     const s = track.samples[targetIdx];
     const sFar = track.samples[farIdx];
 
-    // Geser jalur sedikit untuk menghindari mobil tepat di depan
-    let dynamicLane = racer.laneOffset;
+    // Geser jalur aman jauh dari pembatas jalan
+    const maxSafeLane = track.halfWidth * 0.56;
+    let dynamicLane = Math.max(-maxSafeLane, Math.min(maxSafeLane, racer.laneOffset));
+
+    // Jika terlalu dekat dinding, arahkan balik ke tengah jalur
+    if (Math.abs(qNow.lateral) > qNow.maxLateral * 0.55) {
+      dynamicLane = -Math.sign(qNow.lateral) * Math.min(2.5, maxSafeLane * 0.4);
+    }
+
+    // Hindari mobil tepat di depan (gentle overtake)
+    const fwdX = Math.sin(racer.yaw);
+    const fwdZ = Math.cos(racer.yaw);
     allRacers.forEach((other) => {
       if (other.id === racer.id) return;
       const dx = other.x - racer.x;
       const dz = other.z - racer.z;
       const distSq = dx * dx + dz * dz;
-      if (distSq < 90 && distSq > 1) {
-        const forwardX = Math.sin(racer.yaw);
-        const forwardZ = Math.cos(racer.yaw);
-        const ahead = dx * forwardX + dz * forwardZ;
-        if (ahead > 0 && ahead < 10) {
-          dynamicLane += (other.laneOffset > racer.laneOffset ? -2.4 : 2.4);
+      if (distSq < 85 && distSq > 0.5) {
+        const ahead = dx * fwdX + dz * fwdZ;
+        if (ahead > 0.5 && ahead < 9.5) {
+          const otherLat = track.queryNearest(other.x, other.z, other.sampleIndex).lateral;
+          dynamicLane += (otherLat >= qNow.lateral ? -2.6 : 2.6);
         }
       }
     });
-    const maxSafeLane = track.halfWidth * 0.65;
     dynamicLane = Math.max(-maxSafeLane, Math.min(maxSafeLane, dynamicLane));
 
     const tx = s.pos.x + s.right.x * dynamicLane;
@@ -104,39 +114,45 @@ window.AbrizamPhysics = (function () {
     const angleDiff = wrapAngle(desiredYaw - racer.yaw);
 
     // Deteksi tikungan tajam dari perubahan tangent
-    const curTan = track.samples[racer.sampleIndex].tan;
+    const curTan = track.samples[qNow.index].tan;
     const curveSharpness = 1 - (curTan.x * sFar.tan.x + curTan.z * sFar.tan.z);
 
-    // Rubber-banding halus agar balapan tetap seru
+    // Rubber-banding halus agar 8 bot selalu kompetitif & ramai
     let rubberMult = 1.0;
     if (playerProgress !== null && playerProgress !== undefined) {
       const gap = racer.totalProgress - playerProgress;
-      if (gap > 0.25) rubberMult = 1.0 - difficultyCfg.rubberBand;
-      else if (gap < -0.25) rubberMult = 1.0 + difficultyCfg.rubberBand;
+      if (gap > 0.22) rubberMult = 1.0 - difficultyCfg.rubberBand;
+      else if (gap < -0.22) rubberMult = 1.0 + difficultyCfg.rubberBand;
     }
 
-    const steer = Math.max(-1, Math.min(1, angleDiff * 2.4 * difficultyCfg.steerGain));
+    // PENTING: Dalam sistem Three.js (+Z depan, kanan = -X), belok kiri = +yaw (steer = -1)
+    // dan belok kanan = -yaw (steer = +1). Karena yaw += -steer, maka steer HARUS = -angleDiff!
+    const steer = Math.max(-1, Math.min(1, -angleDiff * 2.7 * difficultyCfg.steerGain));
+
     const speedCap = racer.stats.topSpeed * difficultyCfg.speedMult * rubberMult;
-    const shouldBrake = curveSharpness > 0.28 && racer.speed > speedCap * 0.62;
-    const drift = curveSharpness > 0.36 && racer.speed > 26 && Math.abs(angleDiff) > 0.24;
-    const gas = shouldBrake ? 0.2 : (racer.speed < speedCap ? 1.0 : 0.72);
+    const shouldSlow = curveSharpness > 0.34 && racer.speed > speedCap * 0.68;
+    const drift = curveSharpness > 0.42 && racer.speed > 24 && Math.abs(angleDiff) > 0.28;
+
+    // Bot tidak pernah berhenti penuh di tengah atau pinggir jalan
+    const gas = shouldSlow ? 0.42 : (racer.speed < speedCap ? 1.0 : 0.78);
+    const brake = shouldSlow && racer.speed > speedCap * 0.85 ? 0.35 : 0;
     const nitro =
       racer.nitro > 35 &&
       curveSharpness < 0.08 &&
       Math.abs(angleDiff) < 0.14 &&
-      Math.random() < difficultyCfg.nitroChance * 0.04;
+      Math.random() < difficultyCfg.nitroChance * 0.05;
 
     return {
       steer,
       gas,
-      brake: shouldBrake ? 0.6 : 0,
+      brake,
       drift,
       nitro,
       reset: false,
     };
   }
 
-  // Reset mobil ke tengah lintasan pada posisi aman terdekat
+  // Reset mobil ke tengah lintasan menghadap arah benar
   function resetRacerToTrack(racer, track) {
     const q = track.queryNearest(racer.x, racer.z, racer.sampleIndex);
     const s = q.sample;
@@ -144,11 +160,12 @@ window.AbrizamPhysics = (function () {
     racer.y = s.pos.y;
     racer.z = s.pos.z;
     racer.yaw = s.yaw;
-    racer.speed = 0;
-    racer.vx = 0;
-    racer.vz = 0;
+    racer.speed = racer.isBot ? 10 : 0;
+    racer.vx = Math.sin(s.yaw) * racer.speed;
+    racer.vz = Math.cos(s.yaw) * racer.speed;
     racer.driftSlip = 0;
     racer.stuckTimer = 0;
+    racer.wrongWayTimer = 0;
     racer.wrongWay = false;
   }
 
@@ -214,20 +231,18 @@ window.AbrizamPhysics = (function () {
       (onOffroad ? track.mapConfig.offroadDrag : 1.0);
 
     // Akselerasi & Rem / Mundur
-    const fwdX = Math.sin(racer.yaw);
-    const fwdZ = Math.cos(racer.yaw);
-    const rightX = Math.cos(racer.yaw);
-    const rightZ = -Math.sin(racer.yaw);
+    const rightX = -Math.cos(racer.yaw);
+    const rightZ = Math.sin(racer.yaw);
 
     if (gas > 0) {
       const accelBoost = wantNitro ? 1.55 : 1.0;
       racer.speed += racer.stats.accel * gas * accelBoost * dt;
     }
     if (brake > 0) {
-      if (racer.speed > 1.5) {
+      if (racer.speed > (racer.isBot ? 6.0 : 1.5)) {
         racer.speed -= racer.stats.brake * brake * dt;
-      } else {
-        // Mundur
+      } else if (!racer.isBot) {
+        // Hanya pemain yang bisa mundur
         racer.speed -= racer.stats.accel * 0.55 * brake * dt;
       }
     }
@@ -238,15 +253,15 @@ window.AbrizamPhysics = (function () {
     if (wantDrift) {
       racer.speed *= Math.pow(0.991, dt * 60);
     }
-    racer.speed = Math.max(-18, Math.min(maxSpeed, racer.speed));
+    racer.speed = Math.max(racer.isBot ? 2.5 : -18, Math.min(maxSpeed, racer.speed));
 
     // Kemudi responsif (dibalik saat mundur)
     racer.steerAngle = THREE.MathUtils.lerp(racer.steerAngle, rawSteer, Math.min(1, dt * 12));
-    const speedFactor = Math.min(1, Math.abs(racer.speed) / 14);
+    const speedFactor = racer.isBot ? Math.max(0.45, Math.min(1, Math.abs(racer.speed) / 10)) : Math.min(1, Math.abs(racer.speed) / 14);
     const highSpeedDamp = 1 / (1 + Math.abs(racer.speed) * 0.011);
     const dirSign = racer.speed >= -0.5 ? 1 : -1;
     const driftTurnMult = racer.isDrifting ? 1.38 : 1.0;
-    // Catatan: karena depan = +Z, putar kiri = +yaw (sejalan dengan THREE.js right-handed)
+    // +Z forward, kanan = -X => steer +1 mengurangi yaw (belok kanan)
     racer.yaw += -racer.steerAngle * racer.stats.handling * speedFactor * highSpeedDamp * driftTurnMult * dirSign * dt;
 
     // Proyeksi kecepatan ke vektor arah + slip lateral untuk drift yang mulus
@@ -275,30 +290,26 @@ window.AbrizamPhysics = (function () {
       const s = q.sample;
 
       // Dorong mobil tepat kembali ke sisi dalam pembatas
-      racer.x -= s.right.x * side * (excess + 0.08);
-      racer.z -= s.right.z * side * (excess + 0.08);
+      racer.x -= s.right.x * side * (excess + 0.14);
+      racer.z -= s.right.z * side * (excess + 0.14);
 
-      // Hitung kecepatan menabrak dinding vs menyusuri dinding
       const vNormal = racer.vx * s.right.x + racer.vz * s.right.z;
       const vTangent = racer.vx * s.tan.x + racer.vz * s.tan.z;
 
       if (vNormal * side > 0) {
         const impact = Math.abs(vNormal);
-        // Pantul ringan menjauh dari dinding & geser mulus menyusuri pembatas
-        const bounce = -side * Math.min(6.0, impact * 0.32 + 1.8);
-        const keepTangential = vTangent * 0.88;
+        const bounce = -side * Math.min(5.5, impact * 0.28 + 1.6);
+        const keepTangential = Math.max(racer.isBot ? 6.0 : 0, vTangent * (racer.isBot ? 0.92 : 0.88));
         racer.vx = s.tan.x * keepTangential + s.right.x * bounce;
         racer.vz = s.tan.z * keepTangential + s.right.z * bounce;
-        racer.speed *= 0.86;
+        racer.speed = Math.max(racer.isBot ? 6.0 : -10, racer.speed * (racer.isBot ? 0.92 : 0.86));
 
-        // Arahkan sedikit yaw sejajar lintasan agar tidak menusuk dinding terus
+        // Luruskan arah sejajar lintasan agar tidak menempel terus di dinding
         const tangentYaw = Math.atan2(s.tan.x, s.tan.z);
         const diff = wrapAngle(tangentYaw - racer.yaw);
-        if (Math.abs(diff) < Math.PI * 0.65) {
-          racer.yaw += diff * 0.22;
-        }
+        racer.yaw += diff * (racer.isBot ? 0.55 : 0.24);
 
-        if (impact > 4.5 && racer.crashCooldown <= 0) {
+        if (racer.isPlayer && impact > 4.5 && racer.crashCooldown <= 0) {
           racer.crashCooldown = 0.28;
           if (hooks && hooks.onCrash) hooks.onCrash(racer, Math.min(1, impact / 22));
         }
@@ -309,13 +320,33 @@ window.AbrizamPhysics = (function () {
     racer.y = THREE.MathUtils.lerp(racer.y, q.y, Math.min(1, dt * 16));
 
     // Deteksi salah arah
+    const fwdX = Math.sin(racer.yaw);
+    const fwdZ = Math.cos(racer.yaw);
     const dotTan = fwdX * q.sample.tan.x + fwdZ * q.sample.tan.z;
-    racer.wrongWay = racer.speed > 5 && dotTan < -0.45 && !racer.finished;
+    racer.wrongWay = racer.speed > 4 && dotTan < -0.4 && !racer.finished;
+
+    // Anti wrong-way otomatis untuk AI Bot agar tidak pernah berputar balik
+    if (racer.isBot && dotTan < -0.15) {
+      racer.wrongWayTimer += dt;
+      if (racer.wrongWayTimer > 0.75) {
+        const tangentYaw = Math.atan2(q.sample.tan.x, q.sample.tan.z);
+        racer.yaw = tangentYaw;
+        racer.speed = Math.max(10, racer.speed);
+        racer.vx = Math.sin(racer.yaw) * racer.speed;
+        racer.vz = Math.cos(racer.yaw) * racer.speed;
+        racer.wrongWayTimer = 0;
+        racer.wrongWay = false;
+      }
+    } else {
+      racer.wrongWayTimer = 0;
+    }
 
     // Deteksi mobil tersangkut -> otomatis reset ke tengah jalur
-    if (!racer.finished && gas > 0.3 && Math.abs(racer.speed) < 3.2 && Math.abs(q.lateral) > maxLat * 0.82) {
+    const stuckThreshold = racer.isBot ? 1.6 : 3.2;
+    const isSlow = racer.isBot ? Math.abs(racer.speed) < 5.0 : (gas > 0.3 && Math.abs(racer.speed) < 3.2 && Math.abs(q.lateral) > maxLat * 0.78);
+    if (!racer.finished && raceTimeMs > 2500 && isSlow) {
       racer.stuckTimer += dt;
-      if (racer.stuckTimer > 3.2) {
+      if (racer.stuckTimer > stuckThreshold) {
         resetRacerToTrack(racer, track);
         if (hooks && hooks.onAutoReset) hooks.onAutoReset(racer);
       }
@@ -337,14 +368,14 @@ window.AbrizamPhysics = (function () {
     // Tandai checkpoint jika melewati dekat indeks checkpoint
     track.checkpointIndices.forEach((cpIdx, bit) => {
       const d = Math.abs(curIdx - cpIdx);
-      if (d < 12) {
+      if (d < 14) {
         racer.checkpointMask |= (1 << bit);
       }
     });
 
     const allMask = (1 << track.checkpointIndices.length) - 1;
     // Lewat garis start/finish (wrap dari indeks besar ke indeks kecil)
-    if (prevIdx > track.totalSamples * 0.78 && curIdx < track.totalSamples * 0.22) {
+    if (prevIdx > track.totalSamples * 0.76 && curIdx < track.totalSamples * 0.24) {
       if (racer.checkpointMask === allMask) {
         const lapDuration = raceTimeMs - racer.lapStartMs;
         racer.lapTimes.push(lapDuration);
@@ -366,9 +397,8 @@ window.AbrizamPhysics = (function () {
     }
 
     racer.progress = curIdx / track.totalSamples;
-    // Agar grid start tepat di belakang garis tidak melompat ke lap +1
     let adjustedProgress = racer.progress;
-    if (racer.lap === 1 && racer.checkpointMask === 0 && curIdx > track.totalSamples * 0.7) {
+    if (racer.lap === 1 && racer.checkpointMask === 0 && curIdx > track.totalSamples * 0.65) {
       adjustedProgress = racer.progress - 1.0;
     }
     racer.totalProgress = racer.finished
@@ -376,9 +406,9 @@ window.AbrizamPhysics = (function () {
       : (racer.lap - 1) + adjustedProgress;
   }
 
-  // Tabrakan antar mobil (saling dorong halus, tidak saling tembus)
+  // Tabrakan antar mobil (lebih lembut antar bot agar tidak macet berjamaah)
   function resolveCarCollisions(racers, hooks) {
-    const minDist = 2.65;
+    const minDist = 2.6;
     const minDistSq = minDist * minDist;
     for (let i = 0; i < racers.length; i++) {
       for (let j = i + 1; j < racers.length; j++) {
@@ -389,7 +419,7 @@ window.AbrizamPhysics = (function () {
         const d2 = dx * dx + dz * dz;
         if (d2 > 0.001 && d2 < minDistSq) {
           const dist = Math.sqrt(d2);
-          const overlap = (minDist - dist) * 0.52;
+          const overlap = (minDist - dist) * 0.5;
           const nx = dx / dist;
           const nz = dz / dist;
 
@@ -398,12 +428,11 @@ window.AbrizamPhysics = (function () {
           b.x += nx * overlap;
           b.z += nz * overlap;
 
-          // Transfer impuls ringan
           const rvx = b.vx - a.vx;
           const rvz = b.vz - a.vz;
           const sepVel = rvx * nx + rvz * nz;
           if (sepVel < 0) {
-            const jImp = -sepVel * 0.45;
+            const jImp = -sepVel * ((a.isBot && b.isBot) ? 0.22 : 0.4);
             a.vx -= nx * jImp;
             a.vz -= nz * jImp;
             b.vx += nx * jImp;
@@ -421,7 +450,6 @@ window.AbrizamPhysics = (function () {
     }
   }
 
-  // Hitung peringkat 1..N secara real-time
   function updateStandings(racers) {
     const sorted = [...racers].sort((a, b) => b.totalProgress - a.totalProgress);
     sorted.forEach((r, idx) => {

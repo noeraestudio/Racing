@@ -16,8 +16,8 @@ window.ABRIZAM_DATA = (function () {
     ngebut: { label: 'Ngebut', speedMult: 1.04, steerGain: 1.12, nitroChance: 0.45, rubberBand: 0.09 },
   };
 
-  // Nama bot bergaya Indonesia
-  const BOT_NAMES = ['Raka', 'Bima', 'Nadia', 'Daffa', 'Salsa', 'Reza', 'Tari'];
+  // Nama bot bergaya Indonesia (cukup untuk 8 bot sekaligus + cadangan)
+  const BOT_NAMES = ['Raka', 'Bima', 'Nadia', 'Daffa', 'Salsa', 'Reza', 'Tari', 'Galih', 'Citra', 'Fajar'];
 
   // Warna bodi mobil yang dapat dipilih di Garasi
   const PAINT_COLORS = [

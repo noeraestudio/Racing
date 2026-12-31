@@ -32,11 +32,21 @@
         <div class="hud-pill"><span>Waktu</span><strong id="hud-time">00:00.00</strong></div>
       </div>
       <div class="hud-actions">
-        <button id="btn-hud-cam" class="btn btn-sm btn-outline">📷 Belakang</button>
-        <button id="btn-hud-pause" class="btn btn-sm btn-outline">⏸</button>
+        <button id="btn-hud-cam" class="btn-icon-cam" aria-label="Ganti Mode Kamera" title="Ganti Kamera">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+          <span id="hud-cam-badge">Belakang</span>
+        </button>
+        <button id="btn-hud-pause" class="btn btn-sm btn-outline" aria-label="Jeda">⏸</button>
       </div>
     </div>
     <canvas id="hud-minimap" width="120" height="120"></canvas>
+    <div id="hud-gyro-pill" class="hud-gyro-pill hidden">
+      <span>GIRO</span>
+      <div class="gyro-track"><div id="hud-gyro-dot"></div></div>
+    </div>
     <div id="hud-wrong-way" class="hidden">⚠ SALAH ARAH!</div>
     <div class="hud-speedo">
       <div id="hud-speed">0</div>
@@ -92,24 +102,37 @@
     </div>
   </div>
 
+  <!-- ==================== POPUP PROFIL WAJIB SAAT MASUK GAME ==================== -->
+  <div id="modal-profile" class="modal-overlay hidden">
+    <div class="modal-card compact" style="text-align:center;">
+      <span class="brand-badge">Profil Pembalap</span>
+      <h2 class="modal-title" style="font-size:1.3rem;">Masukkan Nama Anda</h2>
+      <p class="brand-sub">Nama ini akan tampil tepat di belakang &amp; atas mobil Anda saat balapan.</p>
+      <input id="profile-name-input" class="field-input" maxlength="16" placeholder="Contoh: Abrizam" style="text-align:center; font-weight:800; font-size:1.05rem;" />
+      <div style="display:flex; gap:8px;">
+        <button id="btn-profile-cancel" class="btn btn-outline hidden" style="flex:1;">Batal</button>
+        <button id="btn-profile-save" class="btn btn-lg btn-primary" style="flex:2;">Simpan &amp; Masuk</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== POPUP MENU UTAMA ==================== -->
   <div id="modal-menu" class="modal-overlay">
     <div class="modal-card menu-card">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <span class="brand-badge">3D Mobile Racing</span>
-        <span class="coin-pill">🪙 <span class="js-coins">2.500</span></span>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+        <button id="btn-menu-edit-profile" class="profile-chip" title="Ubah Nama Profil">👤 <span id="menu-profile-name">Pembalap</span> ✎</button>
+        <span class="coin-pill">🪙 <span class="js-coins">3.500</span></span>
       </div>
       <div>
         <h1 class="brand-title">ABRIZAM RACING</h1>
-        <p class="brand-sub">4 Map Indonesia • 5 Mobil 3D • Mabar Wi-Fi &amp; Replay</p>
+        <p class="brand-sub">Sponsor Resmi: <strong>Noerae Studio</strong> • 4 Map • 8 Bot AI</p>
       </div>
       <div class="menu-grid">
         <button id="btn-menu-play" class="btn btn-lg btn-primary span-2">🏁 MULAI BALAPAN</button>
         <button id="btn-menu-garage" class="btn btn-cyan">🚗 Garasi &amp; Upgrade</button>
         <button id="btn-menu-lan" class="btn btn-amber">📶 Mabar Wi-Fi (LAN)</button>
-        <button id="btn-menu-controls" class="btn btn-outline">🎮 Kontrol &amp; Joystick</button>
-        <button id="btn-menu-camera" class="btn btn-outline">📷 Kamera</button>
-        <button id="btn-menu-audio" class="btn btn-outline span-2">🔊 Pengaturan Audio</button>
+        <button id="btn-menu-controls" class="btn btn-outline">🎮 Kontrol &amp; Giroskop</button>
+        <button id="btn-menu-audio" class="btn btn-outline">🔊 Audio &amp; Musik</button>
       </div>
     </div>
   </div>
@@ -147,18 +170,25 @@
       </div>
       <div id="map-grid" class="map-grid"></div>
       <div>
+        <div class="field-label"><span>Pilih Mobil (GRATIS)</span></div>
+        <div id="pre-car-chips" class="chip-row"></div>
+      </div>
+      <div>
         <div class="field-label"><span>Jumlah Lap</span></div>
         <div id="lap-chips" class="chip-row"></div>
       </div>
       <div class="row-2">
         <div>
-          <label class="field-label" for="sel-bot-count">Jumlah Bot AI</label>
+          <label class="field-label" for="sel-bot-count">Jumlah Bot AI (Maks 8)</label>
           <select id="sel-bot-count" class="field-select">
             <option value="1">1 Bot</option>
             <option value="2">2 Bot</option>
-            <option value="3" selected>3 Bot</option>
+            <option value="3">3 Bot</option>
             <option value="4">4 Bot</option>
             <option value="5">5 Bot</option>
+            <option value="6">6 Bot</option>
+            <option value="7">7 Bot</option>
+            <option value="8" selected>8 Bot (Rame!)</option>
           </select>
         </div>
         <div>
@@ -326,6 +356,7 @@
           <select id="sel-ctrl-steer" class="field-select">
             <option value="analog">Joystick Analog</option>
             <option value="arrows">Tombol Panah</option>
+            <option value="gyro">Giroskop (Miringkan HP)</option>
           </select>
         </div>
       </div>
@@ -339,6 +370,7 @@
           <input id="slider-ctrl-sens" class="field-range" type="range" min="50" max="180" step="5" value="100" />
         </div>
       </div>
+      <button id="btn-ctrl-gyro-cal" class="btn btn-sm btn-outline">📐 Kalibrasi Tengah Giroskop</button>
       <div class="row-2">
         <button id="btn-ctrl-edit-layout" class="btn btn-cyan">✋ Uji &amp; Drag Posisi</button>
         <button id="btn-ctrl-reset-pos" class="btn btn-outline">↺ Reset Posisi</button>
@@ -354,10 +386,9 @@
       </div>
       <button id="btn-pause-resume" class="btn btn-lg btn-primary">▶ Lanjutkan Balapan</button>
       <div class="menu-grid">
-        <button id="btn-pause-controls" class="btn btn-outline">🎮 Kontrol</button>
-        <button id="btn-pause-camera" class="btn btn-outline">📷 Kamera</button>
+        <button id="btn-pause-controls" class="btn btn-outline">🎮 Kontrol &amp; Giroskop</button>
         <button id="btn-pause-audio" class="btn btn-outline">🔊 Audio</button>
-        <button id="btn-pause-restart" class="btn btn-outline">↺ Ulangi</button>
+        <button id="btn-pause-restart" class="btn btn-outline span-2">↺ Ulangi Balapan</button>
       </div>
       <button id="btn-pause-menu" class="btn btn-muted">Keluar ke Menu Utama</button>
     </div>

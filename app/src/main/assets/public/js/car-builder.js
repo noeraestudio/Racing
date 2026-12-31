@@ -308,6 +308,79 @@ window.AbrizamCarBuilder = (function () {
     dash.visible = false;
     bodyTilt.add(dash);
 
+    // --- LABEL NAMA PEMBALAP DI BELAKANG MOBIL & DI ATAS MOBIL ---
+    let nameSprite = null;
+    let rearPlateMesh = null;
+
+    function makeNameTexture(text, isPlayer) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 256, 64);
+
+      ctx.fillStyle = isPlayer ? 'rgba(6, 182, 212, 0.92)' : 'rgba(15, 23, 42, 0.84)';
+      const r = 18;
+      ctx.beginPath();
+      ctx.moveTo(r + 8, 8);
+      ctx.lineTo(248 - r, 8);
+      ctx.quadraticCurveTo(248, 8, 248, 8 + r);
+      ctx.lineTo(248, 56 - r);
+      ctx.quadraticCurveTo(248, 56, 248 - r, 56);
+      ctx.lineTo(r + 8, 56);
+      ctx.quadraticCurveTo(8, 56, 8, 56 - r);
+      ctx.lineTo(8, 8 + r);
+      ctx.quadraticCurveTo(8, 8, r + 8, 8);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = isPlayer ? '#ffffff' : 'rgba(148, 163, 184, 0.8)';
+      ctx.stroke();
+
+      ctx.fillStyle = isPlayer ? '#0f172a' : '#f8fafc';
+      ctx.font = 'bold 28px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const label = (text || 'Pembalap').slice(0, 14).toUpperCase();
+      ctx.fillText(label, 128, 33);
+
+      const tex = new THREE.CanvasTexture(c);
+      return tex;
+    }
+
+    function setDriverName(text, isPlayer) {
+      if (!text) return;
+      const tex = makeNameTexture(text, isPlayer);
+
+      // 1. Pelat nama di bumper belakang mobil (terlihat tepat di belakang mobil)
+      if (!rearPlateMesh) {
+        rearPlateMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.18, 0.30),
+          new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+        );
+        rearPlateMesh.position.set(0, 0.50, wRearZ - 0.99);
+        rearPlateMesh.rotation.y = Math.PI;
+        bodyTilt.add(rearPlateMesh);
+      } else {
+        if (rearPlateMesh.material.map) rearPlateMesh.material.map.dispose();
+        rearPlateMesh.material.map = tex;
+        rearPlateMesh.material.needsUpdate = true;
+      }
+
+      // 2. Badge nama melayang tepat di belakang-atas mobil
+      if (!nameSprite) {
+        const sMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+        nameSprite = new THREE.Sprite(sMat);
+        nameSprite.scale.set(2.35, 0.58, 1);
+        nameSprite.position.set(0, 2.35, -0.35);
+        root.add(nameSprite);
+      } else {
+        nameSprite.material.map = tex;
+        nameSprite.material.needsUpdate = true;
+      }
+    }
+
     root.userData = {
       bodyTilt,
       paintMat,
@@ -320,6 +393,10 @@ window.AbrizamCarBuilder = (function () {
       dash,
       setColor(hex) {
         paintMat.color.set(hex);
+      },
+      setDriverName,
+      setLabelVisible(vis) {
+        if (nameSprite) nameSprite.visible = !!vis;
       },
       setVisuals(speed, steerAngle, isNitro, isBraking, dt) {
         // Putar roda sesuai kecepatan

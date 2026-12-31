@@ -57,13 +57,31 @@ window.AbrizamUI = (function () {
   function refreshCameraChip() {
     const mode = window.AbrizamStorage.get().camera.mode;
     const lbl = window.AbrizamCamera.MODE_LABELS[mode] || 'Belakang';
-    const btn = document.getElementById('btn-hud-cam');
-    if (btn) btn.textContent = `📷 ${lbl}`;
+    const badge = document.getElementById('hud-cam-badge');
+    if (badge) badge.textContent = lbl.split(' ')[0];
+  }
+
+  function refreshProfileUI() {
+    const name = window.AbrizamStorage.get().playerName || 'Pembalap';
+    const el = document.getElementById('menu-profile-name');
+    if (el) el.textContent = name;
+  }
+
+  // --- WAJIB BUAT PROFIL PEMBALAP SAAT MASUK GAME ---
+  function openProfileModal(isMandatory) {
+    const save = window.AbrizamStorage.get();
+    const input = document.getElementById('profile-name-input');
+    const closeBtn = document.getElementById('btn-profile-cancel');
+    if (input) input.value = save.playerName || '';
+    if (closeBtn) closeBtn.classList.toggle('hidden', !!isMandatory);
+    showModal('modal-profile');
+    setTimeout(() => { if (input) input.focus(); }, 120);
   }
 
   // --- MENU UTAMA ---
   function openMainMenu() {
     refreshCoins();
+    refreshProfileUI();
     setHudVisible(false);
     setReplayVisible(false);
     window.AbrizamControls.setEditMode(false);
@@ -87,7 +105,7 @@ window.AbrizamUI = (function () {
     refreshCoins();
     const save = window.AbrizamStorage.get();
     const car = window.ABRIZAM_DATA.CARS[garageCarIndex];
-    const owned = save.ownedCars.includes(car.id);
+    const owned = true; // Semua mobil gratis dipilih sebelum mulai & di garasi
     const active = save.activeCarId === car.id;
     const colorHex = save.carColors[car.id] || car.defaultColor;
     const up = window.AbrizamStorage.ensureCarUpgrades(car.id);
@@ -237,7 +255,26 @@ window.AbrizamUI = (function () {
       lapWrap.appendChild(chip);
     });
 
-    // Jumlah Bot (1..5)
+    // Selector Mobil Gratis sebelum mulai balapan
+    const carWrap = document.getElementById('pre-car-chips');
+    if (carWrap) {
+      carWrap.innerHTML = '';
+      window.ABRIZAM_DATA.CARS.forEach((c) => {
+        const chip = document.createElement('button');
+        chip.className = 'chip' + (save.activeCarId === c.id ? ' selected' : '');
+        chip.textContent = c.name;
+        chip.onclick = () => {
+          window.AbrizamAudio.playClick();
+          save.activeCarId = c.id;
+          if (!save.ownedCars.includes(c.id)) save.ownedCars.push(c.id);
+          window.AbrizamStorage.save();
+          renderMapSelect();
+        };
+        carWrap.appendChild(chip);
+      });
+    }
+
+    // Jumlah Bot (1..8, default 8)
     document.getElementById('sel-bot-count').value = String(prefs.botCount);
     document.getElementById('sel-bot-diff').value = prefs.botDifficulty;
 
@@ -370,12 +407,38 @@ window.AbrizamUI = (function () {
     // Unlock Web Audio pada sentuhan pertama
     document.addEventListener('pointerdown', () => window.AbrizamAudio.unlock(), { once: true });
 
-    // Menu Utama
+    // Profil Pembalap (wajib diisi saat masuk game)
+    document.getElementById('btn-profile-save').onclick = () => {
+      const inp = document.getElementById('profile-name-input');
+      const raw = (inp.value || '').trim().slice(0, 16);
+      if (raw.length < 2) {
+        showToast('Nama profil minimal 2 karakter!');
+        inp.focus();
+        return;
+      }
+      window.AbrizamAudio.playClick();
+      const save = window.AbrizamStorage.get();
+      save.playerName = raw;
+      save.profileCreated = true;
+      window.AbrizamStorage.save();
+      refreshProfileUI();
+      showToast(`Selamat datang, ${raw}!`);
+      showModal('modal-menu');
+    };
+    document.getElementById('btn-profile-cancel').onclick = () => {
+      window.AbrizamAudio.playClick();
+      showModal('modal-menu');
+    };
+    document.getElementById('btn-menu-edit-profile').onclick = () => {
+      window.AbrizamAudio.playClick();
+      openProfileModal(false);
+    };
+
+    // Menu Utama (mode kamera dipindah menjadi ikon langsung di dalam balapan)
     document.getElementById('btn-menu-play').onclick = () => { window.AbrizamAudio.playClick(); openMapSelect(); };
     document.getElementById('btn-menu-garage').onclick = () => { window.AbrizamAudio.playClick(); openGarage(); };
     document.getElementById('btn-menu-lan').onclick = () => { window.AbrizamAudio.playClick(); openMultiplayer(); };
     document.getElementById('btn-menu-audio').onclick = () => { window.AbrizamAudio.playClick(); openAudio('menu'); };
-    document.getElementById('btn-menu-camera').onclick = () => { window.AbrizamAudio.playClick(); openCamera('menu'); };
     document.getElementById('btn-menu-controls').onclick = () => { window.AbrizamAudio.playClick(); openControls('menu'); };
 
     // Garasi
@@ -555,6 +618,11 @@ window.AbrizamUI = (function () {
       window.AbrizamControls.setEditMode(true);
       showToast('Geser joystick atau tombol sesuai kenyamanan, lalu tekan Simpan.');
     };
+    document.getElementById('btn-ctrl-gyro-cal').onclick = () => {
+      window.AbrizamAudio.playClick();
+      window.AbrizamControls.calibrateGyro();
+      showToast('Posisi giroskop dikalibrasi sebagai tengah!');
+    };
     document.getElementById('btn-ctrl-reset-pos').onclick = () => {
       window.AbrizamAudio.playClick();
       window.AbrizamStorage.resetCustomPositions();
@@ -602,7 +670,6 @@ window.AbrizamUI = (function () {
       window.AbrizamEngine.restartCurrentRace();
     };
     document.getElementById('btn-pause-controls').onclick = () => { window.AbrizamAudio.playClick(); openControls('pause'); };
-    document.getElementById('btn-pause-camera').onclick = () => { window.AbrizamAudio.playClick(); openCamera('pause'); };
     document.getElementById('btn-pause-audio').onclick = () => { window.AbrizamAudio.playClick(); openAudio('pause'); };
     document.getElementById('btn-pause-menu').onclick = () => { window.AbrizamAudio.playClick(); openMainMenu(); };
 
@@ -771,7 +838,12 @@ window.AbrizamUI = (function () {
     init() {
       bindEvents();
       refreshCoins();
+      refreshProfileUI();
       refreshCameraChip();
+      const save = window.AbrizamStorage.get();
+      if (!save.profileCreated || !(save.playerName || '').trim()) {
+        openProfileModal(true);
+      }
     },
     showToast,
     onRaceUpdate,

@@ -1,9 +1,17 @@
 package com.example
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.graphics.Color
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
+import android.view.Display
+import android.view.Surface
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.WebChromeClient
@@ -30,9 +38,16 @@ import java.io.IOException
 /**
  * Activity utama Abrizam Racing.
  * Membungkus game 3D Three.js lokal dari `assets/public/` ke dalam WebView
- * full-screen immersive (status bar & navigation bar disembunyikan).
+ * full-screen immersive dengan jembatan sensor giroskop/kemiringan native.
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), SensorEventListener {
+
+  private var sensorManager: SensorManager? = null
+  private var tiltSensor: Sensor? = null
+  private var displayManager: DisplayManager? = null
+  private var activeWebView: WebView? = null
+  private var lastPushMs: Long = 0L
+  private var smoothTilt: Float = 0f
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -46,14 +61,22 @@ class MainActivity : ComponentActivity() {
     }
     hideSystemBars()
 
+    // Inisialisasi sensor kemiringan (Giroskop / Gravity / Accelerometer) untuk kontrol setir
+    sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    displayManager = getSystemService(DisplayManager::class.java)
+    tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+      ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+
     setContent {
       val context = LocalContext.current
       val webView = remember {
         createConfiguredWebView(context.applicationContext)
       }
 
-      DisposableEffect(Unit) {
+      DisposableEffect(webView) {
+        activeWebView = webView
         onDispose {
+          activeWebView = null
           webView.stopLoading()
           webView.destroy()
         }
@@ -85,6 +108,52 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  override fun onResume() {
+    super.onResume()
+    tiltSensor?.let {
+      sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+    }
+  }
+
+  override fun onPause() {
+    super.onPause()
+    sensorManager?.unregisterListener(this)
+  }
+
+  override fun onSensorChanged(event: SensorEvent?) {
+    if (event == null || activeWebView == null) return
+    val now = System.currentTimeMillis()
+    if (now - lastPushMs < 32L) return // ~30 Hz ringan & mulus
+    lastPushMs = now
+
+    val rotation = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
+    val gx = event.values[0]
+    val gy = event.values[1]
+
+    // Remap sumbu sesuai orientasi layar HP (portrait / landscape kiri / kanan)
+    val rawLateral = when (rotation) {
+      Surface.ROTATION_90 -> gy
+      Surface.ROTATION_270 -> -gy
+      Surface.ROTATION_180 -> gx
+      else -> -gx
+    }
+
+    // Normalisasi tilt (-5.5 m/s^2 .. +5.5 m/s^2 -> -1.0 .. +1.0) + filter halus
+    val normalized = (rawLateral / 5.5f).coerceIn(-1f, 1f)
+    smoothTilt = smoothTilt * 0.65f + normalized * 0.35f
+
+    activeWebView?.post {
+      activeWebView?.evaluateJavascript(
+        "if(window.AbrizamApp && window.AbrizamApp.onNativeTilt){window.AbrizamApp.onNativeTilt(${"%.4f".format(java.util.Locale.US, smoothTilt)});}",
+        null
+      )
+    }
+  }
+
+  override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+    // Tidak diperlukan
+  }
+
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
     if (hasFocus) hideSystemBars()
@@ -99,7 +168,7 @@ class MainActivity : ComponentActivity() {
   }
 
   @SuppressLint("SetJavaScriptEnabled")
-  private fun createConfiguredWebView(appContext: android.content.Context): WebView {
+  private fun createConfiguredWebView(appContext: Context): WebView {
     return WebView(appContext).apply {
       setBackgroundColor(Color.parseColor("#091835"))
       isHorizontalScrollBarEnabled = false
@@ -127,11 +196,10 @@ class MainActivity : ComponentActivity() {
 
   /**
    * Menyajikan file dari `assets/public/` lewat origin HTTPS virtual lokal
-   * (`https://appassets.androidplatform.net/`) sehingga localStorage, Web Audio,
-   * WebRTC, dan seluruh script lokal berjalan aman tanpa 404 atau CORS error.
+   * (`https://appassets.androidplatform.net/`).
    */
   private class LocalAssetWebViewClient(
-    private val context: android.content.Context
+    private val context: Context
   ) : WebViewClient() {
 
     override fun shouldInterceptRequest(
@@ -144,7 +212,6 @@ class MainActivity : ComponentActivity() {
       }
 
       val rawPath = (uri.path ?: "/").removePrefix("/").ifEmpty { "index.html" }
-      // Cegah path traversal
       if (rawPath.contains("..")) return null
       val assetPath = "public/$rawPath"
 
